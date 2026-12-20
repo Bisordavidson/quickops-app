@@ -2,6 +2,7 @@ const DB_NAME = "quickops-local";
 const STORE = "records";
 let db, activeProjectId = null, activeSnagId = null, editMode = false, projectEditId = null;
 let originalBlob = null, closedBlob = null;
+let cameraStream = null, cameraTarget = null, torchOn = false, torchAvailable = false;
 
 const $ = id => document.getElementById(id);
 const today = () => new Date().toISOString().slice(0,10);
@@ -78,14 +79,53 @@ async function renderSnags(){
 }
 function nextSerial(p){return Math.max(0,...p.snags.map(s=>s.serialNumber||0))+1}
 function resetPhotoPreview(which){const input=$(which+"Photo"),preview=$(which+"Preview");input.value="";preview.src="";hide(which+"Preview");if(which==="original")originalBlob=null;else closedBlob=null}
+function setPhotoBlob(which, blob){
+  if(which==="original")originalBlob=blob;else closedBlob=blob;
+  const img=$(which+"Preview");img.src=URL.createObjectURL(blob);show(which+"Preview");
+}
 function bindPhoto(which){
   $(which+"Photo").addEventListener("change",e=>{
     const file=e.target.files?.[0];if(!file)return;
     if(!file.type.startsWith("image/")){toast("Please select an image.");return}
-    const blob=file.slice(0,file.size,file.type);if(which==="original")originalBlob=blob;else closedBlob=blob;
-    const img=$(which+"Preview");img.src=URL.createObjectURL(blob);show(which+"Preview");
+    setPhotoBlob(which,file.slice(0,file.size,file.type));
   });
 }
+async function stopCamera(){
+  if(cameraStream){cameraStream.getTracks().forEach(t=>t.stop());cameraStream=null;}
+  const video=$("cameraVideo");if(video)video.srcObject=null;
+  torchOn=false;torchAvailable=false;modal("cameraModal",false);
+}
+async function openCamera(which){
+  cameraTarget=which;
+  if(!navigator.mediaDevices?.getUserMedia){toast("Camera preview is unavailable. Use the device camera option.");$(which+"Photo").click();return;}
+  try{
+    cameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}}});
+    const video=$("cameraVideo");video.srcObject=cameraStream;await video.play();
+    const track=cameraStream.getVideoTracks()[0],caps=track.getCapabilities?track.getCapabilities():{};
+    torchAvailable=!!caps.torch;torchOn=false;
+    $("flashBtn").disabled=!torchAvailable;$("flashBtn").textContent=torchAvailable?"Flash OFF":"Flash unavailable";
+    $("cameraStatus").textContent=torchAvailable?"Rear camera ready. Flash can be switched ON or OFF.":"Camera ready. This browser does not expose torch control; use ‘Use device camera’ for the phone’s native flash controls.";
+    $("captureBtn").disabled=false;modal("cameraModal");
+  }catch(err){
+    console.warn("Camera access failed",err);toast("Could not open camera. Check camera permission or use the device camera option.");
+    $(which+"Photo").click();
+  }
+}
+async function toggleTorch(){
+  if(!cameraStream||!torchAvailable)return;
+  const track=cameraStream.getVideoTracks()[0];
+  try{torchOn=!torchOn;await track.applyConstraints({advanced:[{torch:torchOn}]});$("flashBtn").textContent="Flash "+(torchOn?"ON":"OFF");}
+  catch(err){torchOn=false;$("flashBtn").textContent="Flash unavailable";$("flashBtn").disabled=true;$("cameraStatus").textContent="Flash control is not supported by this device/browser. Use the device camera option.";}
+}
+async function captureCameraPhoto(){
+  const video=$("cameraVideo");if(!video.videoWidth||!video.videoHeight){toast("Camera is not ready yet.");return;}
+  const canvas=document.createElement("canvas");canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+  canvas.getContext("2d").drawImage(video,0,0,canvas.width,canvas.height);
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.94));
+  if(!blob){toast("Could not capture photo.");return;}
+  const target=cameraTarget;await stopCamera();setPhotoBlob(target,blob);toast("Photo captured.");
+}
+
 async function openSnagForm(snag=null){
   editMode=!!snag;originalBlob=snag?.originalPhoto||null;closedBlob=snag?.closedPhoto||null;
   $("snagModalTitle").textContent=snag?"Edit snag":"Add snag";
@@ -133,34 +173,39 @@ async function markClosed(){
   s.status="Closed";s.closedDate=today();await putRecord(p);modal("viewModal",false);renderSnags();toast("Snag marked as closed.");
 }
 function loadImage(blob){return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(blob);img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};img.onerror=reject;img.src=url})}
+async function compressPhotoForExcel(blob,budgetBytes){
+  const img=await loadImage(blob),canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{alpha:false});
+  let maxEdge=1280,quality=.72,dataUrl="";
+  const render=()=>{const scale=Math.min(maxEdge/Math.max(img.width,img.height),1);canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);dataUrl=canvas.toDataURL("image/jpeg",quality);};
+  render();
+  // Budget is allocated across all exported photos to target ~1 MB per 50 snags.
+  while(dataUrl.length*.75>budgetBytes && (quality>.25 || maxEdge>240)){
+    if(quality>.25)quality=Math.max(.25,quality-.07);
+    else maxEdge=Math.max(240,Math.round(maxEdge*.84));
+    render();
+  }
+  return {base64:dataUrl.split(",")[1],width:canvas.width,height:canvas.height,bytes:Math.round(dataUrl.length*.75)};
+}
 async function exportExcel(){
   if(!window.ExcelJS){toast("Excel export library unavailable. Connect to the internet and retry.");return}
   const p=await getProject(activeProjectId);if(!p)return;
+  const snags=[...p.snags].sort((a,b)=>a.serialNumber-b.serialNumber),photoCount=snags.filter(s=>s.originalPhoto).length;
+  const targetBytes=Math.max(256*1024,Math.ceil(snags.length/50*1024*1024));
+  const imageBudget=Math.max(5*1024,Math.floor((targetBytes-Math.min(120*1024,targetBytes*.12))/Math.max(photoCount,1)));
   const wb=new ExcelJS.Workbook();wb.creator="QuickOps";wb.created=new Date();
   const ws=wb.addWorksheet("Snag Register",{views:[{state:"frozen",ySplit:1}]});
   ws.columns=[
     {header:"SL.No",key:"serial",width:9},{header:"Floor",key:"floor",width:14},
     {header:"Location",key:"location",width:20},{header:"Category",key:"category",width:18},
     {header:"Snag Description",key:"desc",width:52},{header:"Picture",key:"picture",width:27},
-    {header:"Proposed action",key:"action",width:37},{header:"Priority",key:"priority",width:18}
+    {header:"Proposed Action",key:"action",width:37},{header:"Priority",key:"priority",width:18}
   ];
   const header=ws.getRow(1);header.height=30;
-  header.eachCell(c=>{
-    c.font={name:"Times New Roman",size:12,bold:true,color:{argb:"FF000000"}};
-    c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFB7B7B7"}};
-    c.alignment={vertical:"middle",horizontal:"center",wrapText:true};
-    c.border={top:{style:"thin",color:{argb:"FF000000"}},bottom:{style:"thin",color:{argb:"FF000000"}},left:{style:"thin",color:{argb:"FF000000"}},right:{style:"thin",color:{argb:"FF000000"}}};
-  });
-  let row=2;
-  for(const s of [...p.snags].sort((a,b)=>a.serialNumber-b.serialNumber)){
-    const r=ws.getRow(row);
-    r.values=[serial(s.serialNumber),s.floor||"",s.assetLocation||"",s.trade||"",s.description||"","","",s.priority||""];
-    r.height=112;
-    r.eachCell({includeEmpty:true},c=>{
-      c.font={name:"Times New Roman",size:11,color:{argb:"FF000000"}};
-      c.alignment={vertical:"middle",horizontal:"center",wrapText:true};
-      c.border={top:{style:"thin",color:{argb:"FF000000"}},bottom:{style:"thin",color:{argb:"FF000000"}},left:{style:"thin",color:{argb:"FF000000"}},right:{style:"thin",color:{argb:"FF000000"}}};
-    });
+  header.eachCell(c=>{c.font={name:"Times New Roman",size:12,bold:true,color:{argb:"FF000000"}};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFB7B7B7"}};c.alignment={vertical:"middle",horizontal:"center",wrapText:true};c.border={top:{style:"thin",color:{argb:"FF000000"}},bottom:{style:"thin",color:{argb:"FF000000"}},left:{style:"thin",color:{argb:"FF000000"}},right:{style:"thin",color:{argb:"FF000000"}}};});
+  let row=2,totalPhotoBytes=0;
+  for(const s of snags){
+    const r=ws.getRow(row);r.values=[serial(s.serialNumber),s.floor||"",s.assetLocation||"",s.trade||"",s.description||"","","",s.priority||""];r.height=112;
+    r.eachCell({includeEmpty:true},c=>{c.font={name:"Times New Roman",size:11,color:{argb:"FF000000"}};c.alignment={vertical:"middle",horizontal:"center",wrapText:true};c.border={top:{style:"thin",color:{argb:"FF000000"}},bottom:{style:"thin",color:{argb:"FF000000"}},left:{style:"thin",color:{argb:"FF000000"}},right:{style:"thin",color:{argb:"FF000000"}}};});
     r.getCell(7).value=s.proposedAction||"";
     const priority=String(s.priority||"").toLowerCase(),pc=r.getCell(8);
     if(priority==="high"){pc.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFF4C7CE"}};pc.font={name:"Times New Roman",size:11,color:{argb:"FF9C0006"}}}
@@ -168,34 +213,23 @@ async function exportExcel(){
     else if(priority==="low")pc.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFFFE699"}};
     if(s.originalPhoto){
       try{
-        const img=await loadImage(s.originalPhoto),canvas=document.createElement("canvas");
-        // Export-only optimisation: cap the longest edge at 1920 px; never upscale.
-        const maxEdge=1920,scale=Math.min(maxEdge/Math.max(img.width,img.height),1);
-        canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
-        const ctx=canvas.getContext("2d",{alpha:false});ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
-        let quality=.90,dataUrl=canvas.toDataURL("image/jpeg",quality);
-        // Keep detail high while aiming for a practical workbook image size.
-        while(dataUrl.length*0.75>500*1024&&quality>.82){quality=Math.max(.82,quality-.03);dataUrl=canvas.toDataURL("image/jpeg",quality)}
-        const imageId=wb.addImage({base64:dataUrl.split(",")[1],extension:"jpeg"});
-        // Picture column is ~194 px wide; row height is 150 pt (~200 px).
-        // Fit/contain with a 4 px inset, preserve orientation and centre the full photo.
-        const cellW=194,pad=4,maxCellH=280,fit=Math.min((cellW-2*pad)/canvas.width,(maxCellH-2*pad)/canvas.height);
-        const drawW=canvas.width*fit,drawH=canvas.height*fit;
-        // Set this row's height from the fitted image, with sensible minimum/maximum bounds.
-        r.height=Math.max(112,Math.min(220,(drawH+2*pad)*.75));
-        const cellH=r.height*96/72;
-        const x=(cellW-drawW)/2,y=(cellH-drawH)/2;
+        const packed=await compressPhotoForExcel(s.originalPhoto,imageBudget);totalPhotoBytes+=packed.bytes;
+        const imageId=wb.addImage({base64:packed.base64,extension:"jpeg"});
+        // Keep full image visible, with its original orientation/aspect ratio and a small inset.
+        const cellW=194,pad=4,maxCellH=280,fit=Math.min((cellW-2*pad)/packed.width,(maxCellH-2*pad)/packed.height);
+        const drawW=packed.width*fit,drawH=packed.height*fit;r.height=Math.max(112,Math.min(220,(drawH+2*pad)*.75));
+        const cellH=r.height*96/72,x=(cellW-drawW)/2,y=(cellH-drawH)/2;
         ws.addImage(imageId,{tl:{col:5,row:row-1,colOff:Math.round(x*9525),rowOff:Math.round(y*9525)},ext:{width:drawW,height:drawH},editAs:"oneCell"});
       }catch(err){console.warn("Photo export skipped",err)}
     }
     row++;
   }
-  ws.autoFilter={from:"A1",to:"H1"};
-  ws.pageSetup={orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:ws.PAPERSIZE_A4};
+  ws.autoFilter={from:"A1",to:"H1"};ws.pageSetup={orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:ws.PAPERSIZE_A4};
   const safe=p.name.replace(/[\\/:*?"<>|]/g,"_"),buffer=await wb.xlsx.writeBuffer();
   download(new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),`${safe}_Snag_Register.xlsx`);
-  toast("Excel snag register exported with pictures.");
+  const targetLabel=(snags.length/50).toFixed(2);toast(`Excel exported. ${Math.round(buffer.byteLength/1024)} KB · target ~${targetLabel} MB for ${snags.length} snags.`);
 }
+
 function download(blob,name){const a=document.createElement("a"),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}
 async function backup(){
   const data=await allRecords();const payload={app:"QuickOps",version:1,exportedAt:new Date().toISOString(),records:data};
@@ -223,5 +257,10 @@ $("restoreFile").onchange=e=>{if(e.target.files[0])restore(e.target.files[0]);e.
 $("viewContent").addEventListener("click",()=>{});
 document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>modal(b.dataset.close,false));
 bindPhoto("original");bindPhoto("closed");
+document.querySelectorAll("[data-open-camera]").forEach(b=>b.addEventListener("click",()=>openCamera(b.dataset.openCamera)));
+$("closeCameraBtn").onclick=stopCamera;$("flashBtn").onclick=toggleTorch;$("captureBtn").onclick=captureCameraPhoto;
+$("nativeCameraBtn").onclick=async()=>{const target=cameraTarget;await stopCamera();$(target+"Photo").click()};
+
 openDB().then(async()=>{await migrateLegacyValues();await renderProjects()}).catch(e=>alert("QuickOps could not open local storage: "+e.message));
+window.addEventListener("pagehide",()=>{if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop())});
 if("serviceWorker" in navigator && location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));

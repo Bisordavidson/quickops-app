@@ -70,12 +70,12 @@
       <label>Priority<select id="priority"><option>Low</option><option selected>Medium</option><option>High</option></select></label>
       <div class="photo-field">
         <div class="photo-title">Original picture <span>Required for best records</span></div>
-        <label class="photo-pick"><input id="originalPhoto" type="file" accept="image/*" capture="environment"><span class="camera">＋</span><span class="photo-copy"><b>Take photo / Choose image</b><small>Original image quality retained</small></span></label>
+        <div class="photo-controls"><button type="button" class="photo-pick" data-open-camera="original"><span class="camera">⌖</span><span class="photo-copy"><b>Open camera</b><small>Take a new photo · Flash control where supported</small></span></button><label class="photo-pick choose-photo"><input id="originalPhoto" type="file" accept="image/*" capture="environment"><span class="camera">＋</span><span class="photo-copy"><b>Choose photo</b><small>Use phone camera or photo library</small></span></label></div>
         <img id="originalPreview" class="preview hidden" alt="Original snag photo preview">
       </div>
       <div class="photo-field">
         <div class="photo-title">Closed picture <span>Added when rectified</span></div>
-        <label class="photo-pick"><input id="closedPhoto" type="file" accept="image/*" capture="environment"><span class="camera">＋</span><span class="photo-copy"><b>Take photo / Choose image</b><small>Rectification evidence</small></span></label>
+        <div class="photo-controls"><button type="button" class="photo-pick" data-open-camera="closed"><span class="camera">⌖</span><span class="photo-copy"><b>Open camera</b><small>Take a new photo · Flash control where supported</small></span></button><label class="photo-pick choose-photo"><input id="closedPhoto" type="file" accept="image/*" capture="environment"><span class="camera">＋</span><span class="photo-copy"><b>Choose photo</b><small>Use phone camera or photo library</small></span></label></div>
         <img id="closedPreview" class="preview hidden" alt="Closed snag photo preview">
       </div>
     </div>
@@ -98,6 +98,15 @@
     <button class="primary full" id="downloadBackup">Download full backup</button>
     <label class="restorepick">Restore from backup<input type="file" id="restoreFile" accept="application/json,.json"></label>
     <p class="tiny">Restoring replaces the projects currently stored on this device.</p>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="cameraModal">
+  <div class="modal camera-modal">
+    <div class="modalhead"><div><p class="eyebrow">QUICKOPS CAMERA</p><h2>Take photo</h2></div><button type="button" class="closebtn" id="closeCameraBtn">×</button></div>
+    <video id="cameraVideo" autoplay playsinline muted></video>
+    <p class="camera-status" id="cameraStatus">Starting camera…</p>
+    <div class="camera-actions"><button type="button" class="secondary" id="flashBtn" disabled>Flash OFF</button><button type="button" class="secondary" id="nativeCameraBtn">Use device camera</button><button type="button" class="primary" id="captureBtn" disabled>Capture photo</button></div>
   </div>
 </div>
 <div id="toast" class="toast hidden" role="status"></div>
