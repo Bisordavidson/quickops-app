@@ -46,10 +46,10 @@
 
 <div class="modal-backdrop hidden" id="projectModal">
   <form class="modal" id="projectForm">
-    <div class="modalhead"><div><p class="eyebrow">NEW WORKSPACE</p><h2>Create project</h2></div><button type="button" class="closebtn" data-close="projectModal">×</button></div>
+    <div class="modalhead"><div><p class="eyebrow">PROJECT DETAILS</p><h2 id="projectModalTitle">Create project</h2></div><button type="button" class="closebtn" data-close="projectModal">×</button></div>
     <label>Project name<input id="projectName" required maxlength="100" placeholder="e.g. Madina Tower – Handover"></label>
     <label>Location <span class="optional">Optional</span><input id="projectPlace" maxlength="120" placeholder="e.g. O Cluster, JLT"></label>
-    <div class="actions"><button type="button" class="secondary" data-close="projectModal">Cancel</button><button class="primary" type="submit">Create project</button></div>
+    <div class="actions"><button type="button" class="secondary" data-close="projectModal">Cancel</button><button class="primary" id="saveProjectBtn" type="submit">Create project</button></div>
   </form>
 </div>
 
@@ -65,9 +65,9 @@
       <label class="span2">Snag description<textarea id="snagDescription" rows="3" required placeholder="Describe the defect or incomplete work..."></textarea></label>
       <label class="span2">Proposed action<textarea id="proposedAction" rows="2" placeholder="Describe the recommended rectification..."></textarea></label>
       <label>Category<select id="trade">
-        <option>HVAC</option><option>CIVIL</option><option>ELECTRICAL</option><option>FLS</option><option>Others</option><option>Specialist</option><option>Facade</option><option>Plumbing</option><option>Mechanical</option>
+        <option>HVAC</option><option>ELECTRICAL</option><option>PLUMBING</option><option>CIVIL</option><option>MECHANICAL</option><option>FLS</option><option>CBES</option><option>OTHERS</option><option>SPECIALIST</option><option>FACADE</option>
       </select></label>
-      <label>Priority<select id="priority"><option>Low</option><option selected>Medium</option><option>High</option><option>Critical</option></select></label>
+      <label>Priority<select id="priority"><option>Low</option><option selected>Medium</option><option>High</option></select></label>
       <div class="photo-field">
         <div class="photo-title">Original picture <span>Required for best records</span></div>
         <label class="photo-pick"><input id="originalPhoto" type="file" accept="image/*" capture="environment"><span class="camera">＋</span><span class="photo-copy"><b>Take photo / Choose image</b><small>Original image quality retained</small></span></label>

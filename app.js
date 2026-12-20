@@ -1,6 +1,6 @@
 const DB_NAME = "quickops-local";
 const STORE = "records";
-let db, activeProjectId = null, activeSnagId = null, editMode = false;
+let db, activeProjectId = null, activeSnagId = null, editMode = false, projectEditId = null;
 let originalBlob = null, closedBlob = null;
 
 const $ = id => document.getElementById(id);
@@ -21,6 +21,10 @@ function openPhoto(blob){return blob?URL.createObjectURL(blob):""}
 function statusOf(s){return s.status||"Open"}
 function priorityClass(p){return String(p||"Medium").toLowerCase().replace(/[^a-z]/g,"")}
 function serial(n){return String(n).padStart(3,"0")}
+const CATEGORIES=["HVAC","ELECTRICAL","PLUMBING","CIVIL","MECHANICAL","FLS","CBES","OTHERS","SPECIALIST","FACADE"];
+function normalizedCategory(value){const v=String(value||"").toUpperCase();if(CATEGORIES.includes(v))return v;if(["BMS","CBS","SPECIALISED","SPECIALIZED"].includes(v))return "SPECIALIST";if(v==="OTHER")return "OTHERS";return "OTHERS"}
+function normalizedPriority(value){return String(value||"").toLowerCase()==="critical"?"High":(["Low","Medium","High"].find(x=>x.toLowerCase()===String(value||"").toLowerCase())||"Medium")}
+async function migrateLegacyValues(){for(const p of await projects()){let changed=false;for(const s of p.snags||[]){const c=normalizedCategory(s.trade),pr=normalizedPriority(s.priority);if(s.trade!==c){s.trade=c;changed=true}if(s.priority!==pr){s.priority=pr;changed=true}}if(changed)await putRecord(p)}}
 
 async function renderProjects(){
   hide("detailScreen");show("projectsScreen");
@@ -28,11 +32,29 @@ async function renderProjects(){
   const ps=(await projects()).sort((a,b)=>b.createdAt-a.createdAt);
   $("emptyProjects").classList.toggle("hidden",ps.length>0);
   ps.forEach(p=>{
-    const open=p.snags.filter(s=>statusOf(s)!=="Closed").length, closed=p.snags.length-open;
-    const b=document.createElement("button");b.className="project-card";
-    b.innerHTML=`<h3>${esc(p.name)}</h3><p>${esc(p.location||"Project location not specified")}</p><div class="card-bottom"><span><b>${p.snags.length}</b> Total</span><span><b>${open}</b> Open</span><span><b>${closed}</b> Closed</span></div>`;
-    b.onclick=()=>openProject(p.id);list.appendChild(b);
+    const snags=p.snags||[],open=snags.filter(s=>statusOf(s)!=="Closed").length,closed=snags.length-open;
+    const card=document.createElement("article");card.className="project-card-wrap";
+    card.innerHTML=`<button type="button" class="project-card-open"><h3>${esc(p.name)}</h3><p>${esc(p.location||"Project location not specified")}</p><div class="card-bottom"><span><b>${snags.length}</b> Total</span><span><b>${open}</b> Open</span><span><b>${closed}</b> Closed</span></div></button><div class="project-actions"><button type="button" class="project-edit">Edit project</button><button type="button" class="project-delete">Delete project</button></div>`;
+    card.querySelector(".project-card-open").onclick=()=>openProject(p.id);
+    card.querySelector(".project-edit").onclick=()=>openProjectForm(p);
+    card.querySelector(".project-delete").onclick=()=>deleteProject(p);
+    list.appendChild(card);
   });
+}
+function openProjectForm(project=null){
+  projectEditId=project?.id||null;
+  $("projectModalTitle").textContent=project?"Edit project":"Create project";
+  $("saveProjectBtn").textContent=project?"Save changes":"Create project";
+  $("projectName").value=project?.name||"";$("projectPlace").value=project?.location||"";
+  modal("projectModal");
+}
+async function deleteProject(project){
+  const count=(project.snags||[]).length;
+  const message=`Delete project “${project.name}” and all ${count} associated snag${count===1?"":"s"}? This cannot be undone. Download a backup first if you may need these records.`;
+  if(!confirm(message))return;
+  await deleteRecord(project.id);
+  if(activeProjectId===project.id)activeProjectId=null;
+  await renderProjects();toast("Project and associated snags deleted.");
 }
 async function openProject(id){
   activeProjectId=id;const p=await getProject(id);if(!p)return;
@@ -77,8 +99,7 @@ async function openSnagForm(snag=null){
   $("snagDescription").value=snag?.description||"";
   $("proposedAction").value=snag?.proposedAction||"";
   const tradeOptions=[...$("trade").options].map(o=>o.value);
-  if(snag?.trade && !tradeOptions.includes(snag.trade)) $("trade").add(new Option(snag.trade,snag.trade));
-  $("trade").value=snag?.trade||"HVAC";$("priority").value=snag?.priority||"Medium";
+  $("trade").value=snag?normalizedCategory(snag.trade):"HVAC";$("priority").value=normalizedPriority(snag?.priority);
   for(const which of ["original","closed"]){
     const blob=which==="original"?originalBlob:closedBlob, img=$(which+"Preview");
     $(which+"Photo").value="";
@@ -90,7 +111,7 @@ async function saveSnag(e){
   e.preventDefault();const p=await getProject(activeProjectId);if(!p)return;
   const desc=$("snagDescription").value.trim();if(!desc){toast("Please enter a snag description.");return}
   const old=editMode?p.snags.find(s=>s.id===activeSnagId):null;
-  const snag={id:old?.id||uid(),serialNumber:old?.serialNumber||nextSerial(p),date:$("snagDate").value||today(),assetDetails:$("assetDetails").value.trim(),assetLocation:$("assetLocation").value.trim(),floor:$("floor").value.trim(),description:desc,proposedAction:$("proposedAction").value.trim(),trade:$("trade").value,priority:$("priority").value,status:old?.status||"Open",originalPhoto:originalBlob||old?.originalPhoto||null,closedPhoto:closedBlob||old?.closedPhoto||null,closedDate:old?.closedDate||null};
+  const snag={id:old?.id||uid(),serialNumber:old?.serialNumber||nextSerial(p),date:$("snagDate").value||today(),assetDetails:$("assetDetails").value.trim(),assetLocation:$("assetLocation").value.trim(),floor:$("floor").value.trim(),description:desc,proposedAction:$("proposedAction").value.trim(),trade:normalizedCategory($("trade").value),priority:normalizedPriority($("priority").value),status:old?.status||"Open",originalPhoto:originalBlob||old?.originalPhoto||null,closedPhoto:closedBlob||old?.closedPhoto||null,closedDate:old?.closedDate||null};
   if(old){p.snags=p.snags.map(s=>s.id===old.id?snag:s)}else p.snags.push(snag);
   await putRecord(p);modal("snagModal",false);await renderSnags();toast("Snag saved on this device.");
 }
@@ -142,17 +163,29 @@ async function exportExcel(){
     });
     r.getCell(7).value=s.proposedAction||"";
     const priority=String(s.priority||"").toLowerCase(),pc=r.getCell(8);
-    if(priority==="high"||priority==="critical"){pc.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFF4C7CE"}};pc.font={name:"Times New Roman",size:11,color:{argb:"FF9C0006"}}}
+    if(priority==="high"){pc.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFF4C7CE"}};pc.font={name:"Times New Roman",size:11,color:{argb:"FF9C0006"}}}
     else if(priority==="medium")pc.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFC6E0B4"}};
     else if(priority==="low")pc.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFFFE699"}};
     if(s.originalPhoto){
       try{
         const img=await loadImage(s.originalPhoto),canvas=document.createElement("canvas");
-        const maxW=720,maxH=330,scale=Math.min(maxW/img.width,maxH/img.height,1);
+        // Export-only optimisation: cap the longest edge at 1920 px; never upscale.
+        const maxEdge=1920,scale=Math.min(maxEdge/Math.max(img.width,img.height),1);
         canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
-        canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
-        const imageId=wb.addImage({base64:canvas.toDataURL("image/jpeg",.94),extension:"jpeg"});
-        ws.addImage(imageId,{tl:{col:5,row:row-1},br:{col:6,row:row-0.04},editAs:"oneCell"});
+        const ctx=canvas.getContext("2d",{alpha:false});ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        let quality=.90,dataUrl=canvas.toDataURL("image/jpeg",quality);
+        // Keep detail high while aiming for a practical workbook image size.
+        while(dataUrl.length*0.75>500*1024&&quality>.82){quality=Math.max(.82,quality-.03);dataUrl=canvas.toDataURL("image/jpeg",quality)}
+        const imageId=wb.addImage({base64:dataUrl.split(",")[1],extension:"jpeg"});
+        // Picture column is ~194 px wide; row height is 150 pt (~200 px).
+        // Fit/contain with a 4 px inset, preserve orientation and centre the full photo.
+        const cellW=194,pad=4,maxCellH=280,fit=Math.min((cellW-2*pad)/canvas.width,(maxCellH-2*pad)/canvas.height);
+        const drawW=canvas.width*fit,drawH=canvas.height*fit;
+        // Set this row's height from the fitted image, with sensible minimum/maximum bounds.
+        r.height=Math.max(112,Math.min(220,(drawH+2*pad)*.75));
+        const cellH=r.height*96/72;
+        const x=(cellW-drawW)/2,y=(cellH-drawH)/2;
+        ws.addImage(imageId,{tl:{col:5,row:row-1,colOff:Math.round(x*9525),rowOff:Math.round(y*9525)},ext:{width:drawW,height:drawH},editAs:"oneCell"});
       }catch(err){console.warn("Photo export skipped",err)}
     }
     row++;
@@ -174,8 +207,12 @@ async function restore(file){
   }catch(e){alert("Unable to restore: "+e.message)}
 }
 
-$("newProjectBtn").onclick=()=>modal("projectModal");
-$("projectForm").onsubmit=async e=>{e.preventDefault();const name=$("projectName").value.trim();if(!name)return;await putRecord({id:uid(),kind:"project",name,location:$("projectPlace").value.trim(),createdAt:Date.now(),snags:[]});$("projectForm").reset();modal("projectModal",false);renderProjects();toast("Project created.")};
+$("newProjectBtn").onclick=()=>openProjectForm();
+$("projectForm").onsubmit=async e=>{e.preventDefault();const name=$("projectName").value.trim();if(!name)return;
+  if(projectEditId){const p=await getProject(projectEditId);if(!p)return;p.name=name;p.location=$("projectPlace").value.trim();await putRecord(p);toast("Project updated.")}
+  else{await putRecord({id:uid(),kind:"project",name,location:$("projectPlace").value.trim(),createdAt:Date.now(),snags:[]});toast("Project created.")}
+  projectEditId=null;$("projectForm").reset();modal("projectModal",false);await renderProjects();
+};
 $("backBtn").onclick=renderProjects;
 $("addSnagBtn").onclick=()=>openSnagForm();
 $("snagForm").onsubmit=saveSnag;
@@ -186,5 +223,5 @@ $("restoreFile").onchange=e=>{if(e.target.files[0])restore(e.target.files[0]);e.
 $("viewContent").addEventListener("click",()=>{});
 document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>modal(b.dataset.close,false));
 bindPhoto("original");bindPhoto("closed");
-openDB().then(renderProjects).catch(e=>alert("QuickOps could not open local storage: "+e.message));
+openDB().then(async()=>{await migrateLegacyValues();await renderProjects()}).catch(e=>alert("QuickOps could not open local storage: "+e.message));
 if("serviceWorker" in navigator && location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));

@@ -7,14 +7,15 @@ IMPORTANT SINGLE-DEVICE BEHAVIOUR
 The Windows browser and iPhone Safari have separate local storage. They do NOT automatically sync. If you want to move records between them, use Backup & Restore in the app. A backup contains project records and original image data.
 
 FEATURES
-- Create and reopen projects
+- Create, reopen, edit and delete projects (deleting a project also deletes its snags after confirmation)
+- Edit and delete individual snags; serial numbers remain unchanged when editing
 - Sequential snag numbering per project
 - Three-digit serial numbers (001, 002, 003...) per project
 - Asset details, asset location, floor, description, date, trade and priority
-- Trade options: HVAC, CIVIL, ELECTRICAL, PLUMBING, MECHANICAL, BMS, FLS, CBS, Specialised and others
+- Category options: HVAC, ELECTRICAL, PLUMBING, CIVIL, MECHANICAL, FLS, CBES, OTHERS, SPECIALIST and FACADE
 - Original and closed photo capture / image selection
 - Local browser storage and offline shell after first load
-- Excel XLSX export with embedded photographs (requires ExcelJS library to have loaded at least once; keep internet available for first load)
+- Excel XLSX export with embedded, high-detail optimised photographs (up to 1920 px, JPEG quality target 90%, contained within bordered cells with a small margin) (requires ExcelJS library to have loaded at least once; keep internet available for first load)
 - Full JSON backup and restore
 
 RUN LOCALLY ON WINDOWS
