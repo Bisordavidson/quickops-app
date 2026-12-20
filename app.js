@@ -236,13 +236,36 @@ async function exportExcel(){
 }
 
 function download(blob,name){const a=document.createElement("a"),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}
+function blobToDataURL(blob){return new Promise((resolve,reject)=>{if(!blob){resolve(null);return}if(typeof blob==="string"){resolve(blob);return}const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error||new Error("Could not read a snag photo"));reader.readAsDataURL(blob)})}
+function dataURLToBlob(value){if(!value||typeof value!=="string"||!value.startsWith("data:"))return value||null;const parts=value.split(",");const head=parts[0]||"",raw=atob(parts[1]||""),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);const mime=(head.match(/^data:([^;]+)/)||[])[1]||"application/octet-stream";return new Blob([bytes],{type:mime})}
 async function backup(){
-  const data=await allRecords();const payload={app:"QuickOps",version:1,exportedAt:new Date().toISOString(),records:data};
-  download(new Blob([JSON.stringify(payload)],{type:"application/json"}),`QuickOps_Backup_${today()}.json`);
+  try{
+    const data=await allRecords();let photoCount=0;
+    const records=await Promise.all(data.map(async record=>{
+      if(record.kind!=="project")return record;
+      const copy={...record,snags:await Promise.all((record.snags||[]).map(async snag=>{
+        const item={...snag};
+        for(const field of ["originalPhoto","closedPhoto"]){if(item[field]){item[field]=await blobToDataURL(item[field]);if(item[field])photoCount++}}
+        return item;
+      }))};
+      return copy;
+    }));
+    const payload={app:"QuickOps",version:2,exportedAt:new Date().toISOString(),photoCount,records};
+    const json=JSON.stringify(payload);download(new Blob([json],{type:"application/json"}),`QuickOps_Full_Backup_${today()}.json`);
+    toast(`Full backup created · ${photoCount} photo(s) included.`);
+  }catch(e){alert("Backup could not be completed: "+e.message+". Your existing records have not been changed.")}
 }
 async function restore(file){
-  try{const parsed=JSON.parse(await file.text());if(parsed.app!=="QuickOps"||!Array.isArray(parsed.records))throw new Error("Invalid QuickOps backup");if(!confirm("Restore this backup? Current projects on this device will be replaced."))return;
-    const tx=db.transaction(STORE,"readwrite"),st=tx.objectStore(STORE);st.clear();parsed.records.forEach(x=>st.put(x));tx.oncomplete=()=>{toast("Backup restored.");renderProjects()};tx.onerror=()=>toast("Could not restore backup.");
+  try{
+    const parsed=JSON.parse(await file.text());if(parsed.app!=="QuickOps"||!Array.isArray(parsed.records))throw new Error("Invalid QuickOps backup");
+    const restored=await Promise.all(parsed.records.map(async record=>{
+      if(record.kind!=="project")return record;
+      return {...record,snags:await Promise.all((record.snags||[]).map(async snag=>({...snag,originalPhoto:dataURLToBlob(snag.originalPhoto),closedPhoto:dataURLToBlob(snag.closedPhoto)})))};
+    }));
+    const photoCount=restored.reduce((n,r)=>n+(r.kind==="project"?(r.snags||[]).reduce((m,s)=>m+(s.originalPhoto?1:0)+(s.closedPhoto?1:0),0):0),0);
+    if(!confirm(`Restore this backup? Current projects on this device will be replaced.\n\n${restored.filter(x=>x.kind==="project").length} project(s) and ${photoCount} photo(s) will be restored.`))return;
+    await new Promise((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite"),st=tx.objectStore(STORE);st.clear();restored.forEach(x=>st.put(x));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("Could not restore backup"));tx.onabort=()=>reject(tx.error||new Error("Restore was cancelled"))});
+    toast(`Backup restored · ${photoCount} photo(s).`);await renderProjects();
   }catch(e){alert("Unable to restore: "+e.message)}
 }
 
