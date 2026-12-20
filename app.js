@@ -184,7 +184,9 @@ async function compressPhotoForExcel(blob,budgetBytes){
     else maxEdge=Math.max(240,Math.round(maxEdge*.84));
     render();
   }
-  return {base64:dataUrl.split(",")[1],width:canvas.width,height:canvas.height,bytes:Math.round(dataUrl.length*.75)};
+  // ExcelJS expects a complete data URI for browser-side image embedding.
+  // Keeping the MIME prefix is important for consistent multi-image exports in iOS Safari.
+  return {base64:dataUrl,width:canvas.width,height:canvas.height,bytes:Math.round(dataUrl.length*.75)};
 }
 async function exportExcel(){
   if(!window.ExcelJS){toast("Excel export library unavailable. Connect to the internet and retry.");return}
@@ -202,7 +204,7 @@ async function exportExcel(){
   ];
   const header=ws.getRow(1);header.height=30;
   header.eachCell(c=>{c.font={name:"Times New Roman",size:12,bold:true,color:{argb:"FF000000"}};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFB7B7B7"}};c.alignment={vertical:"middle",horizontal:"center",wrapText:true};c.border={top:{style:"thin",color:{argb:"FF000000"}},bottom:{style:"thin",color:{argb:"FF000000"}},left:{style:"thin",color:{argb:"FF000000"}},right:{style:"thin",color:{argb:"FF000000"}}};});
-  let row=2,totalPhotoBytes=0;
+  let row=2,totalPhotoBytes=0,embeddedPhotoCount=0;
   for(const s of snags){
     const r=ws.getRow(row);r.values=[serial(s.serialNumber),s.floor||"",s.assetLocation||"",s.trade||"",s.description||"","","",s.priority||""];r.height=112;
     r.eachCell({includeEmpty:true},c=>{c.font={name:"Times New Roman",size:11,color:{argb:"FF000000"}};c.alignment={vertical:"middle",horizontal:"center",wrapText:true};c.border={top:{style:"thin",color:{argb:"FF000000"}},bottom:{style:"thin",color:{argb:"FF000000"}},left:{style:"thin",color:{argb:"FF000000"}},right:{style:"thin",color:{argb:"FF000000"}}};});
@@ -220,6 +222,7 @@ async function exportExcel(){
         const drawW=packed.width*fit,drawH=packed.height*fit;r.height=Math.max(112,Math.min(220,(drawH+2*pad)*.75));
         const cellH=r.height*96/72,x=(cellW-drawW)/2,y=(cellH-drawH)/2;
         ws.addImage(imageId,{tl:{col:5,row:row-1,colOff:Math.round(x*9525),rowOff:Math.round(y*9525)},ext:{width:drawW,height:drawH},editAs:"oneCell"});
+        embeddedPhotoCount++;
       }catch(err){console.warn("Photo export skipped",err)}
     }
     row++;
@@ -227,7 +230,9 @@ async function exportExcel(){
   ws.autoFilter={from:"A1",to:"H1"};ws.pageSetup={orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:ws.PAPERSIZE_A4};
   const safe=p.name.replace(/[\\/:*?"<>|]/g,"_"),buffer=await wb.xlsx.writeBuffer();
   download(new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),`${safe}_Snag_Register.xlsx`);
-  const targetLabel=(snags.length/50).toFixed(2);toast(`Excel exported. ${Math.round(buffer.byteLength/1024)} KB · target ~${targetLabel} MB for ${snags.length} snags.`);
+  const targetLabel=(snags.length/50).toFixed(2);
+  if(embeddedPhotoCount!==photoCount)toast(`Excel exported, but ${photoCount-embeddedPhotoCount} photo(s) could not be embedded. Please retry or check those snag photos.`);
+  else toast(`Excel exported with ${embeddedPhotoCount} photo(s). ${Math.round(buffer.byteLength/1024)} KB · target ~${targetLabel} MB for ${snags.length} snags.`);
 }
 
 function download(blob,name){const a=document.createElement("a"),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}
