@@ -1,0 +1,189 @@
+const DB_NAME = "quickops-local";
+const STORE = "records";
+let db, activeProjectId = null, activeSnagId = null, editMode = false;
+let originalBlob = null, closedBlob = null;
+
+const $ = id => document.getElementById(id);
+const today = () => new Date().toISOString().slice(0,10);
+const uid = () => crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB_NAME,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:"id"});r.onsuccess=()=>{db=r.result;resolve(db)};r.onerror=()=>reject(r.error)})}
+function allRecords(){return new Promise((resolve,reject)=>{const r=db.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error)})}
+function putRecord(v){return new Promise((resolve,reject)=>{const t=db.transaction(STORE,"readwrite");t.objectStore(STORE).put(v);t.oncomplete=resolve;t.onerror=()=>reject(t.error)})}
+function deleteRecord(id){return new Promise((resolve,reject)=>{const t=db.transaction(STORE,"readwrite");t.objectStore(STORE).delete(id);t.oncomplete=resolve;t.onerror=()=>reject(t.error)})}
+async function projects(){return (await allRecords()).filter(x=>x.kind==="project")}
+async function getProject(id){return (await projects()).find(p=>p.id===id)}
+function show(id){$(id).classList.remove("hidden")}
+function hide(id){$(id).classList.add("hidden")}
+function toast(msg){$("toast").textContent=msg;show("toast");setTimeout(()=>hide("toast"),2500)}
+function modal(id,on=true){on?show(id):hide(id)}
+function openPhoto(blob){return blob?URL.createObjectURL(blob):""}
+function statusOf(s){return s.status||"Open"}
+function priorityClass(p){return String(p||"Medium").toLowerCase().replace(/[^a-z]/g,"")}
+function serial(n){return String(n).padStart(3,"0")}
+
+async function renderProjects(){
+  hide("detailScreen");show("projectsScreen");
+  const list=$("projectList");list.innerHTML="";
+  const ps=(await projects()).sort((a,b)=>b.createdAt-a.createdAt);
+  $("emptyProjects").classList.toggle("hidden",ps.length>0);
+  ps.forEach(p=>{
+    const open=p.snags.filter(s=>statusOf(s)!=="Closed").length, closed=p.snags.length-open;
+    const b=document.createElement("button");b.className="project-card";
+    b.innerHTML=`<h3>${esc(p.name)}</h3><p>${esc(p.location||"Project location not specified")}</p><div class="card-bottom"><span><b>${p.snags.length}</b> Total</span><span><b>${open}</b> Open</span><span><b>${closed}</b> Closed</span></div>`;
+    b.onclick=()=>openProject(p.id);list.appendChild(b);
+  });
+}
+async function openProject(id){
+  activeProjectId=id;const p=await getProject(id);if(!p)return;
+  hide("projectsScreen");show("detailScreen");
+  $("projectTitle").textContent=p.name;$("projectLocation").textContent=p.location;
+  renderSnags();
+}
+async function renderSnags(){
+  const p=await getProject(activeProjectId);if(!p)return;
+  const snags=[...p.snags].sort((a,b)=>a.serialNumber-b.serialNumber);
+  $("totalCount").textContent=snags.length;
+  $("openCount").textContent=snags.filter(s=>statusOf(s)!=="Closed").length;
+  $("closedCount").textContent=snags.filter(s=>statusOf(s)==="Closed").length;
+  $("emptySnags").classList.toggle("hidden",snags.length>0);
+  const list=$("snagList");list.innerHTML="";
+  snags.forEach(s=>{
+    const b=document.createElement("button");b.className="snag-row";
+    b.innerHTML=`<span class="snag-num">${serial(s.serialNumber)}</span><span class="snag-main"><strong>${esc(s.assetDetails||"Asset not specified")}</strong><small>${esc(s.description)} · ${esc(s.trade)}</small></span><span class="pill ${priorityClass(s.priority)}">${esc(s.priority)}</span><span class="pill ${statusOf(s)==="Closed"?"closed":""}">${esc(statusOf(s))}</span>`;
+    b.onclick=()=>viewSnag(s.id);list.appendChild(b);
+  });
+}
+function nextSerial(p){return Math.max(0,...p.snags.map(s=>s.serialNumber||0))+1}
+function resetPhotoPreview(which){const input=$(which+"Photo"),preview=$(which+"Preview");input.value="";preview.src="";hide(which+"Preview");if(which==="original")originalBlob=null;else closedBlob=null}
+function bindPhoto(which){
+  $(which+"Photo").addEventListener("change",e=>{
+    const file=e.target.files?.[0];if(!file)return;
+    if(!file.type.startsWith("image/")){toast("Please select an image.");return}
+    const blob=file.slice(0,file.size,file.type);if(which==="original")originalBlob=blob;else closedBlob=blob;
+    const img=$(which+"Preview");img.src=URL.createObjectURL(blob);show(which+"Preview");
+  });
+}
+async function openSnagForm(snag=null){
+  editMode=!!snag;originalBlob=snag?.originalPhoto||null;closedBlob=snag?.closedPhoto||null;
+  $("snagModalTitle").textContent=snag?"Edit snag":"Add snag";
+  $("snagEyebrow").textContent=snag?"UPDATE INSPECTION ITEM":"NEW INSPECTION ITEM";
+  const currentProject=await getProject(activeProjectId);
+  $("serialNo").value=snag?serial(snag.serialNumber):serial(nextSerial(currentProject||{snags:[]}));
+  $("snagDate").value=snag?.date||today();
+  $("assetDetails").value=snag?.assetDetails||"";
+  $("assetLocation").value=snag?.assetLocation||"";
+  $("floor").value=snag?.floor||"";
+  $("snagDescription").value=snag?.description||"";\n  $("proposedAction").value=snag?.proposedAction||"";
+  const tradeOptions=[...$("trade").options].map(o=>o.value);
+  if(snag?.trade && !tradeOptions.includes(snag.trade)) $("trade").add(new Option(snag.trade,snag.trade));
+  $("trade").value=snag?.trade||"HVAC";$("priority").value=snag?.priority||"Medium";
+  for(const which of ["original","closed"]){
+    const blob=which==="original"?originalBlob:closedBlob, img=$(which+"Preview");
+    $(which+"Photo").value="";
+    if(blob){img.src=URL.createObjectURL(blob);show(which+"Preview")}else{img.src="";hide(which+"Preview")}
+  }
+  activeSnagId=snag?.id||null;modal("snagModal");
+}
+async function saveSnag(e){
+  e.preventDefault();const p=await getProject(activeProjectId);if(!p)return;
+  const desc=$("snagDescription").value.trim();if(!desc){toast("Please enter a snag description.");return}
+  const old=editMode?p.snags.find(s=>s.id===activeSnagId):null;
+  const snag={id:old?.id||uid(),serialNumber:old?.serialNumber||nextSerial(p),date:$("snagDate").value||today(),assetDetails:$("assetDetails").value.trim(),assetLocation:$("assetLocation").value.trim(),floor:$("floor").value.trim(),description:desc,proposedAction:$("proposedAction").value.trim(),trade:$("trade").value,priority:$("priority").value,status:old?.status||"Open",originalPhoto:originalBlob||old?.originalPhoto||null,closedPhoto:closedBlob||old?.closedPhoto||null,closedDate:old?.closedDate||null};
+  if(old){p.snags=p.snags.map(s=>s.id===old.id?snag:s)}else p.snags.push(snag);
+  await putRecord(p);modal("snagModal",false);await renderSnags();toast("Snag saved on this device.");
+}
+async function viewSnag(id){
+  const p=await getProject(activeProjectId),s=p.snags.find(x=>x.id===id);if(!s)return;activeSnagId=id;
+  $("viewSerial").textContent=serial(s.serialNumber);$("viewAsset").textContent=s.assetDetails||"Asset not specified";
+  const date=new Date(s.date+"T00:00:00").toLocaleDateString();
+  const photo=(blob,label)=>blob?`<div><span>${label}</span><img src="${openPhoto(blob)}" alt="${label}"></div>`:"";
+  $("viewContent").innerHTML=`<div class="viewgrid"><div class="viewitem"><small>DATE</small><b>${esc(date)}</b></div><div class="viewitem"><small>ASSET LOCATION</small><b>${esc(s.assetLocation||"—")}</b></div><div class="viewitem"><small>FLOOR</small><b>${esc(s.floor||"—")}</b></div><div class="viewitem"><small>TRADE</small><b>${esc(s.trade)}</b></div><div class="viewitem"><small>PRIORITY</small><b>${esc(s.priority)}</b></div><div class="viewitem"><small>STATUS</small><b>${esc(statusOf(s))}</b></div></div><div class="viewdesc"><b>Snag description</b><br>${esc(s.description)}</div><div class="viewdesc"><b>Proposed action</b><br>${esc(s.proposedAction||"—")}</div><div class="viewphotos">${photo(s.originalPhoto,"Original picture")}${photo(s.closedPhoto,"Closed picture")}</div>`;
+  $("deleteSnagBtn").onclick=async()=>{if(confirm("Delete this snag permanently?")){p.snags=p.snags.filter(x=>x.id!==id);await putRecord(p);modal("viewModal",false);renderSnags();toast("Snag deleted.")}};
+  $("editSnagBtn").onclick=()=>{modal("viewModal",false);openSnagForm(s)};
+  $("markClosedBtn").disabled = statusOf(s)==="Closed" || !s.closedPhoto;
+  $("markClosedBtn").onclick=async()=>{await markClosed()};
+  modal("viewModal");
+}
+async function markClosed(){
+  const p=await getProject(activeProjectId),s=p.snags.find(x=>x.id===activeSnagId);if(!s)return;
+  if(!s.closedPhoto){toast("Add a closed picture before closing this snag.");openSnagForm(s);return}
+  s.status="Closed";s.closedDate=today();await putRecord(p);modal("viewModal",false);renderSnags();toast("Snag marked as closed.");
+}
+function loadImage(blob){return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(blob);img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};img.onerror=reject;img.src=url})}
+async function exportExcel(){
+  if(!window.ExcelJS){toast("Excel export library unavailable. Connect to the internet and retry.");return}
+  const p=await getProject(activeProjectId);if(!p)return;
+  const wb=new ExcelJS.Workbook();wb.creator="QuickOps";wb.created=new Date();
+  const ws=wb.addWorksheet("Snag Register",{views:[{state:"frozen",ySplit:1}]});
+  ws.columns=[
+    {header:"SL.No",key:"serial",width:9},{header:"Floor",key:"floor",width:14},
+    {header:"Location",key:"location",width:20},{header:"Category",key:"category",width:18},
+    {header:"Snag Description",key:"desc",width:52},{header:"Picture",key:"picture",width:27},
+    {header:"Proposed action",key:"action",width:37},{header:"Priority",key:"priority",width:18}
+  ];
+  const header=ws.getRow(1);header.height=30;
+  header.eachCell(c=>{
+    c.font={name:"Times New Roman",size:12,bold:true,color:{argb:"FF000000"}};
+    c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFB7B7B7"}};
+    c.alignment={vertical:"middle",horizontal:"center",wrapText:true};
+    c.border={top:{style:"thin",color:{argb:"FF000000"}},bottom:{style:"thin",color:{argb:"FF000000"}},left:{style:"thin",color:{argb:"FF000000"}},right:{style:"thin",color:{argb:"FF000000"}}};
+  });
+  let row=2;
+  for(const s of [...p.snags].sort((a,b)=>a.serialNumber-b.serialNumber)){
+    const r=ws.getRow(row);
+    r.values=[serial(s.serialNumber),s.floor||"",s.assetLocation||"",s.trade||"",s.description||"","","",s.priority||""];
+    r.height=112;
+    r.eachCell({includeEmpty:true},c=>{
+      c.font={name:"Times New Roman",size:11,color:{argb:"FF000000"}};
+      c.alignment={vertical:"middle",horizontal:"center",wrapText:true};
+      c.border={top:{style:"thin",color:{argb:"FF000000"}},bottom:{style:"thin",color:{argb:"FF000000"}},left:{style:"thin",color:{argb:"FF000000"}},right:{style:"thin",color:{argb:"FF000000"}}};
+    });
+    r.getCell(7).value=s.proposedAction||"";
+    const priority=String(s.priority||"").toLowerCase(),pc=r.getCell(8);
+    if(priority==="high"||priority==="critical"){pc.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFF4C7CE"}};pc.font={name:"Times New Roman",size:11,color:{argb:"FF9C0006"}}}
+    else if(priority==="medium")pc.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFC6E0B4"}};
+    else if(priority==="low")pc.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFFFE699"}};
+    if(s.originalPhoto){
+      try{
+        const img=await loadImage(s.originalPhoto),canvas=document.createElement("canvas");
+        const maxW=720,maxH=330,scale=Math.min(maxW/img.width,maxH/img.height,1);
+        canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+        canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+        const imageId=wb.addImage({base64:canvas.toDataURL("image/jpeg",.94),extension:"jpeg"});
+        ws.addImage(imageId,{tl:{col:5,row:row-1},br:{col:6,row:row-0.04},editAs:"oneCell"});
+      }catch(err){console.warn("Photo export skipped",err)}
+    }
+    row++;
+  }
+  ws.autoFilter={from:"A1",to:"H1"};
+  ws.pageSetup={orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:ws.PAPERSIZE_A4};
+  const safe=p.name.replace(/[\\/:*?"<>|]/g,"_"),buffer=await wb.xlsx.writeBuffer();
+  download(new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),`${safe}_Snag_Register.xlsx`);
+  toast("Excel snag register exported with pictures.");
+}
+function download(blob,name){const a=document.createElement("a"),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}
+async function backup(){
+  const data=await allRecords();const payload={app:"QuickOps",version:1,exportedAt:new Date().toISOString(),records:data};
+  download(new Blob([JSON.stringify(payload)],{type:"application/json"}),`QuickOps_Backup_${today()}.json`);
+}
+async function restore(file){
+  try{const parsed=JSON.parse(await file.text());if(parsed.app!=="QuickOps"||!Array.isArray(parsed.records))throw new Error("Invalid QuickOps backup");if(!confirm("Restore this backup? Current projects on this device will be replaced."))return;
+    const tx=db.transaction(STORE,"readwrite"),st=tx.objectStore(STORE);st.clear();parsed.records.forEach(x=>st.put(x));tx.oncomplete=()=>{toast("Backup restored.");renderProjects()};tx.onerror=()=>toast("Could not restore backup.");
+  }catch(e){alert("Unable to restore: "+e.message)}
+}
+
+$("newProjectBtn").onclick=()=>modal("projectModal");
+$("projectForm").onsubmit=async e=>{e.preventDefault();const name=$("projectName").value.trim();if(!name)return;await putRecord({id:uid(),kind:"project",name,location:$("projectPlace").value.trim(),createdAt:Date.now(),snags:[]});$("projectForm").reset();modal("projectModal",false);renderProjects();toast("Project created.")};
+$("backBtn").onclick=renderProjects;
+$("addSnagBtn").onclick=()=>openSnagForm();
+$("snagForm").onsubmit=saveSnag;
+$("exportBtn").onclick=exportExcel;
+$("backupBtn").onclick=()=>modal("backupModal");
+$("downloadBackup").onclick=backup;
+$("restoreFile").onchange=e=>{if(e.target.files[0])restore(e.target.files[0]);e.target.value=""};
+$("viewContent").addEventListener("click",()=>{});
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>modal(b.dataset.close,false));
+bindPhoto("original");bindPhoto("closed");
+openDB().then(renderProjects).catch(e=>alert("QuickOps could not open local storage: "+e.message));
+if("serviceWorker" in navigator && location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));

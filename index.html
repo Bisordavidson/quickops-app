@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111827">
+  <meta name="description" content="QuickOps offline project snagging app">
+  <title>QuickOps</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><div class="brandmark">Q</div><div><strong>QuickOps</strong><small>PROJECT SNAGGING</small></div></div>
+  <button class="iconbtn" id="backupBtn" title="Backup / restore" aria-label="Backup and restore">↥</button>
+</header>
+<main id="app" class="shell">
+  <section id="projectsScreen">
+    <div class="pagehead">
+      <div><p class="eyebrow">WORKSPACE</p><h1>Projects</h1><p class="muted">Keep every inspection organised.</p></div>
+      <button class="primary" id="newProjectBtn">＋ New project</button>
+    </div>
+    <div id="projectList" class="project-list"></div>
+    <div id="emptyProjects" class="empty hidden"><div class="emptyicon">▤</div><h3>No projects yet</h3><p>Create your first project to start recording snags.</p></div>
+    <p class="footnote">Stored on this device · Works offline after the first load</p>
+  </section>
+
+  <section id="detailScreen" class="hidden">
+    <button class="backlink" id="backBtn">← All projects</button>
+    <div class="pagehead detailhead">
+      <div><p class="eyebrow">PROJECT</p><h1 id="projectTitle"></h1><p class="muted" id="projectLocation"></p></div>
+      <button class="primary" id="addSnagBtn">＋ Add snag</button>
+    </div>
+    <div class="stats">
+      <div><strong id="totalCount">0</strong><span>Total</span></div>
+      <div><strong id="openCount">0</strong><span>Open</span></div>
+      <div><strong id="closedCount">0</strong><span>Closed</span></div>
+    </div>
+    <div class="listhead"><h2>Snag register</h2><button class="secondary" id="exportBtn">⇩ Export Excel</button></div>
+    <div id="snagList" class="snag-list"></div>
+    <div id="emptySnags" class="empty compact hidden"><div class="emptyicon">＋</div><h3>No snags recorded</h3><p>Add your first inspection finding.</p></div>
+  </section>
+</main>
+
+<div class="modal-backdrop hidden" id="projectModal">
+  <form class="modal" id="projectForm">
+    <div class="modalhead"><div><p class="eyebrow">NEW WORKSPACE</p><h2>Create project</h2></div><button type="button" class="closebtn" data-close="projectModal">×</button></div>
+    <label>Project name<input id="projectName" required maxlength="100" placeholder="e.g. Madina Tower – Handover"></label>
+    <label>Location <span class="optional">Optional</span><input id="projectPlace" maxlength="120" placeholder="e.g. O Cluster, JLT"></label>
+    <div class="actions"><button type="button" class="secondary" data-close="projectModal">Cancel</button><button class="primary" type="submit">Create project</button></div>
+  </form>
+</div>
+
+<div class="modal-backdrop hidden" id="snagModal">
+  <form class="modal wide" id="snagForm">
+    <div class="modalhead"><div><p class="eyebrow" id="snagEyebrow">NEW INSPECTION ITEM</p><h2 id="snagModalTitle">Add snag</h2></div><button type="button" class="closebtn" data-close="snagModal">×</button></div>
+    <div class="formgrid">
+      <label>Serial number<input id="serialNo" readonly></label>
+      <label>Date<input id="snagDate" type="date" required></label>
+      <label class="span2">Asset details<input id="assetDetails" maxlength="180" placeholder="e.g. AHU-01 / FCU-05"></label>
+      <label>Asset location<input id="assetLocation" maxlength="160" placeholder="e.g. Main lobby / Plant room"></label>
+      <label>Floor<input id="floor" maxlength="60" placeholder="e.g. 05 / Roof / B2"></label>
+      <label class="span2">Snag description<textarea id="snagDescription" rows="3" required placeholder="Describe the defect or incomplete work..."></textarea></label>
+      <label class="span2">Proposed action<textarea id="proposedAction" rows="2" placeholder="Describe the recommended rectification..."></textarea></label>
+      <label>Category<select id="trade">
+        <option>HVAC</option><option>CIVIL</option><option>ELECTRICAL</option><option>FLS</option><option>Others</option><option>Specialist</option><option>Facade</option><option>Plumbing</option><option>Mechanical</option>
+      </select></label>
+      <label>Priority<select id="priority"><option>Low</option><option selected>Medium</option><option>High</option><option>Critical</option></select></label>
+      <div class="photo-field">
+        <div class="photo-title">Original picture <span>Required for best records</span></div>
+        <label class="photo-pick"><input id="originalPhoto" type="file" accept="image/*" capture="environment"><span class="camera">＋</span><span class="photo-copy"><b>Take photo / Choose image</b><small>Original image quality retained</small></span></label>
+        <img id="originalPreview" class="preview hidden" alt="Original snag photo preview">
+      </div>
+      <div class="photo-field">
+        <div class="photo-title">Closed picture <span>Added when rectified</span></div>
+        <label class="photo-pick"><input id="closedPhoto" type="file" accept="image/*" capture="environment"><span class="camera">＋</span><span class="photo-copy"><b>Take photo / Choose image</b><small>Rectification evidence</small></span></label>
+        <img id="closedPreview" class="preview hidden" alt="Closed snag photo preview">
+      </div>
+    </div>
+    <div class="actions"><button type="button" class="secondary" data-close="snagModal">Cancel</button><button class="primary" type="submit">Save snag</button></div>
+  </form>
+</div>
+
+<div class="modal-backdrop hidden" id="viewModal">
+  <div class="modal wide">
+    <div class="modalhead"><div><p class="eyebrow" id="viewSerial">SNAG</p><h2 id="viewAsset">Snag details</h2></div><button class="closebtn" data-close="viewModal">×</button></div>
+    <div id="viewContent" class="viewcontent"></div>
+    <div class="actions spread"><button class="danger" id="deleteSnagBtn">Delete snag</button><div><button class="secondary" data-close="viewModal">Close</button><button class="secondary" id="markClosedBtn">Mark closed</button><button class="primary" id="editSnagBtn">Edit snag</button></div></div>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="backupModal">
+  <div class="modal">
+    <div class="modalhead"><div><p class="eyebrow">YOUR DATA</p><h2>Backup & restore</h2></div><button class="closebtn" data-close="backupModal">×</button></div>
+    <p class="muted">QuickOps stores projects and photos only on this device. Download a backup regularly, especially before changing or resetting your phone.</p>
+    <button class="primary full" id="downloadBackup">Download full backup</button>
+    <label class="restorepick">Restore from backup<input type="file" id="restoreFile" accept="application/json,.json"></label>
+    <p class="tiny">Restoring replaces the projects currently stored on this device.</p>
+  </div>
+</div>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
