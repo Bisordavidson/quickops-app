@@ -74,7 +74,8 @@ async function openSnagForm(snag=null){
   $("assetDetails").value=snag?.assetDetails||"";
   $("assetLocation").value=snag?.assetLocation||"";
   $("floor").value=snag?.floor||"";
-  $("snagDescription").value=snag?.description||"";\n  $("proposedAction").value=snag?.proposedAction||"";
+  $("snagDescription").value=snag?.description||"";
+  $("proposedAction").value=snag?.proposedAction||"";
   const tradeOptions=[...$("trade").options].map(o=>o.value);
   if(snag?.trade && !tradeOptions.includes(snag.trade)) $("trade").add(new Option(snag.trade,snag.trade));
   $("trade").value=snag?.trade||"HVAC";$("priority").value=snag?.priority||"Medium";
