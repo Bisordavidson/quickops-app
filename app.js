@@ -25,7 +25,7 @@ function serial(n){return String(n).padStart(3,"0")}
 const CATEGORIES=["HVAC","ELECTRICAL","PLUMBING","CIVIL","MECHANICAL","FLS","CBES","OTHERS","SPECIALIST","FACADE"];
 function normalizedCategory(value){const v=String(value||"").toUpperCase();if(CATEGORIES.includes(v))return v;if(["BMS","CBS","SPECIALISED","SPECIALIZED"].includes(v))return "SPECIALIST";if(v==="OTHER")return "OTHERS";return "OTHERS"}
 function normalizedPriority(value){return String(value||"").toLowerCase()==="critical"?"High":(["Low","Medium","High"].find(x=>x.toLowerCase()===String(value||"").toLowerCase())||"Medium")}
-async function migrateLegacyValues(){for(const p of await projects()){let changed=false;for(const s of p.snags||[]){const c=normalizedCategory(s.trade),pr=normalizedPriority(s.priority);if(s.trade!==c){s.trade=c;changed=true}if(s.priority!==pr){s.priority=pr;changed=true}}if(changed)await putRecord(p)}}
+async function migrateLegacyValues(){for(const p of await projects()){let changed=false;for(const s of p.snags||[]){const c=normalizedCategory(s.trade),pr=normalizedPriority(s.priority);if(s.trade!==c){s.trade=c;changed=true}if(s.priority!==pr){s.priority=pr;changed=true}for(const field of ["originalPhoto","closedPhoto"]){if(typeof s[field]==="string"&&s[field].startsWith("data:image/")){try{s[field]=await (await fetch(s[field])).blob();changed=true}catch(err){console.warn("Legacy photo conversion failed",field,err)}}}}if(changed)await putRecord(p)}}
 
 async function renderProjects(){
   hide("detailScreen");show("projectsScreen");
@@ -81,13 +81,45 @@ function nextSerial(p){return Math.max(0,...p.snags.map(s=>s.serialNumber||0))+1
 function resetPhotoPreview(which){const input=$(which+"Photo"),preview=$(which+"Preview");input.value="";preview.src="";hide(which+"Preview");if(which==="original")originalBlob=null;else closedBlob=null}
 function setPhotoBlob(which, blob){
   if(which==="original")originalBlob=blob;else closedBlob=blob;
-  const img=$(which+"Preview");img.src=URL.createObjectURL(blob);show(which+"Preview");
+  const img=$(which+"Preview");
+  if(img.dataset.objectUrl)URL.revokeObjectURL(img.dataset.objectUrl);
+  img.dataset.objectUrl=URL.createObjectURL(blob);img.src=img.dataset.objectUrl;show(which+"Preview");
+}
+async function compressMasterPhoto(source){
+  const img=await loadImage(source);
+  let maxEdge=1920,quality=.84,blob=null;
+  for(let dimensionTry=0;dimensionTry<4;dimensionTry++){
+    const scale=Math.min(maxEdge/Math.max(img.width,img.height),1);
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(img.width*scale));
+    canvas.height=Math.max(1,Math.round(img.height*scale));
+    const ctx=canvas.getContext("2d",{alpha:false});
+    ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    for(const q of [quality,.80,.76,.72,.68]){
+      blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",q));
+      if(blob&&blob.size<=400*1024)break;
+    }
+    if(blob&&blob.size<=450*1024)break;
+    maxEdge=Math.round(maxEdge*.88);quality=.78;
+  }
+  if(!blob)throw new Error("This image format could not be processed by the browser.");
+  return blob;
+}
+async function chooseAndProcessPhoto(which,file){
+  if(!file)return;
+  if(!file.type.startsWith("image/")){toast("Please select an image.");return}
+  // Keep the selected source image intact in local storage. Compression is applied
+  // to a separate copy when creating a compact ZIP backup or Excel report.
+  setPhotoBlob(which,file.slice(0,file.size,file.type));
+  toast(`Photo added · ${(file.size/1024).toFixed(0)} KB`);
 }
 function bindPhoto(which){
-  $(which+"Photo").addEventListener("change",e=>{
-    const file=e.target.files?.[0];if(!file)return;
-    if(!file.type.startsWith("image/")){toast("Please select an image.");return}
-    setPhotoBlob(which,file.slice(0,file.size,file.type));
+  $(which+"Photo").addEventListener("change",async e=>{
+    const file=e.target.files?.[0];await chooseAndProcessPhoto(which,file);e.target.value="";
+  });
+  $(which+"CameraPhoto").addEventListener("change",async e=>{
+    const file=e.target.files?.[0];await chooseAndProcessPhoto(which,file);e.target.value="";
   });
 }
 async function stopCamera(){
@@ -97,7 +129,7 @@ async function stopCamera(){
 }
 async function openCamera(which){
   cameraTarget=which;
-  if(!navigator.mediaDevices?.getUserMedia){toast("Camera preview is unavailable. Use the device camera option.");$(which+"Photo").click();return;}
+  if(!navigator.mediaDevices?.getUserMedia){toast("Camera preview is unavailable. Use the device camera option.");$(which+"CameraPhoto").click();return;}
   try{
     cameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}}});
     const video=$("cameraVideo");video.srcObject=cameraStream;await video.play();
@@ -123,7 +155,7 @@ async function captureCameraPhoto(){
   canvas.getContext("2d").drawImage(video,0,0,canvas.width,canvas.height);
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.94));
   if(!blob){toast("Could not capture photo.");return;}
-  const target=cameraTarget;await stopCamera();setPhotoBlob(target,blob);toast("Photo captured.");
+  const target=cameraTarget;await stopCamera();setPhotoBlob(target,blob);toast(`Photo captured · ${(blob.size/1024).toFixed(0)} KB`);
 }
 
 async function openSnagForm(snag=null){
@@ -236,39 +268,138 @@ async function exportExcel(){
 }
 
 function download(blob,name){const a=document.createElement("a"),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}
-function blobToDataURL(blob){return new Promise((resolve,reject)=>{if(!blob){resolve(null);return}if(typeof blob==="string"){resolve(blob);return}const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error||new Error("Could not read a snag photo"));reader.readAsDataURL(blob)})}
-function dataURLToBlob(value){if(!value||typeof value!=="string"||!value.startsWith("data:"))return value||null;const parts=value.split(",");const head=parts[0]||"",raw=atob(parts[1]||""),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);const mime=(head.match(/^data:([^;]+)/)||[])[1]||"application/octet-stream";return new Blob([bytes],{type:mime})}
-async function backup(){
+async function photoAsBlob(value){
+  if(!value)return null;
+  if(value instanceof Blob)return value;
+  if(typeof value==="string"&&value.startsWith("data:image/"))return await (await fetch(value)).blob();
+  throw new Error("A snag photo is not in a supported format.");
+}
+async function backup(compact=true){
+  if(!window.JSZip){toast("ZIP library unavailable. Connect to the internet and retry.");return}
   try{
-    const data=await allRecords();let photoCount=0;
-    const records=await Promise.all(data.map(async record=>{
-      if(record.kind!=="project")return record;
-      const copy={...record,snags:await Promise.all((record.snags||[]).map(async snag=>{
-        const item={...snag};
-        for(const field of ["originalPhoto","closedPhoto"]){if(item[field]){item[field]=await blobToDataURL(item[field]);if(item[field])photoCount++}}
-        return item;
-      }))};
-      return copy;
-    }));
-    const payload={app:"QuickOps",version:2,exportedAt:new Date().toISOString(),photoCount,records};
-    const json=JSON.stringify(payload);download(new Blob([json],{type:"application/json"}),`QuickOps_Full_Backup_${today()}.json`);
-    toast(`Full backup created · ${photoCount} photo(s) included.`);
-  }catch(e){alert("Backup could not be completed: "+e.message+". Your existing records have not been changed.")}
+    const records=await allRecords(),zip=new JSZip(),imageFiles=[];
+    const projectRecords=JSON.parse(JSON.stringify(records));
+    for(let pi=0;pi<records.length;pi++){
+      const sourceProject=records[pi],targetProject=projectRecords[pi];
+      if(sourceProject.kind!=="project")continue;
+      for(let si=0;si<(sourceProject.snags||[]).length;si++){
+        const sourceSnag=sourceProject.snags[si],targetSnag=targetProject.snags[si];
+        for(const field of ["originalPhoto","closedPhoto"]){
+          if(!sourceSnag[field]){targetSnag[field]=null;continue}
+          const original=await photoAsBlob(sourceSnag[field]);
+          // Compact mode recompresses a copy only. Original-quality mode preserves the
+          // source bytes. Neither option changes the photograph stored in IndexedDB.
+          const backupPhoto=compact?await compressMasterPhoto(original):original;
+          const suffix=field==="originalPhoto"?"original":"closed";
+          const sourceExt=({"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/heic":"heic","image/heif":"heif"}[original.type]||"img");
+          const ext=compact?"jpg":sourceExt;
+          const safeId=String(sourceSnag.id||si+1).replace(/[^a-zA-Z0-9_-]/g,"").slice(0,32);
+          const path=`images/project_${String(pi+1).padStart(3,"0")}/snag_${String(sourceSnag.serialNumber||si+1).padStart(3,"0")}_${safeId}_${suffix}.${ext}`;
+          zip.file(path,backupPhoto);
+          targetSnag[field]={__quickopsImageRef:path};
+          imageFiles.push(path);
+        }
+      }
+    }
+    const projectPayload={app:"QuickOps",version:2,exportedAt:new Date().toISOString(),records:projectRecords};
+    const info={app:"QuickOps",backupFormat:"QuickOps ZIP Backup",backupVersion:1,imageMode:compact?"compact-jpeg-1920px":"original-quality",createdAt:new Date().toISOString(),projectCount:projectRecords.length,snagCount:projectRecords.reduce((n,p)=>n+(p.snags||[]).length,0),photoCount:imageFiles.length,images:imageFiles};
+    zip.file("project.json",JSON.stringify(projectPayload));
+    zip.file("backup_info.json",JSON.stringify(info,null,2));
+    toast("Preparing ZIP backup…");
+    const blob=await zip.generateAsync({type:"blob",mimeType:"application/zip",compression:"DEFLATE",compressionOptions:{level:6}});
+    download(blob,`QuickOps_Backup_${today()}.zip`);
+    toast(`ZIP backup ready · ${(blob.size/1024/1024).toFixed(1)} MB · ${imageFiles.length} photos`);
+  }catch(err){console.error("Backup failed",err);alert("Could not create backup: "+err.message)}
+}
+function photoSignature(value){
+  if(!value)return "none";
+  if(value instanceof Blob)return `${value.type}:${value.size}`;
+  if(typeof value==="string")return `str:${value.length}`;
+  return JSON.stringify(value);
+}
+function snagFingerprint(s){
+  const copy={...s};delete copy.id;delete copy.originalPhoto;delete copy.closedPhoto;
+  return JSON.stringify(copy);
+}
+async function decodeIncomingPhoto(value,zip){
+  if(!value)return null;
+  if(value&&typeof value==="object"&&value.__quickopsImageRef){
+    const entry=zip?.file(value.__quickopsImageRef);
+    if(!entry)throw new Error(`Missing image in ZIP: ${value.__quickopsImageRef}`);
+    return await entry.async("blob");
+  }
+  if(typeof value==="string"&&value.startsWith("data:image/"))return await (await fetch(value)).blob();
+  if(value instanceof Blob)return value;
+  throw new Error("Backup contains an unsupported photo reference.");
+}
+async function prepareIncomingRecords(records,zip){
+  if(!Array.isArray(records))throw new Error("Backup project records are missing.");
+  const prepared=[];
+  for(const raw of records){
+    if(!raw||raw.kind!=="project"||typeof raw.id!=="string"||!Array.isArray(raw.snags))throw new Error("Backup contains an invalid project record.");
+    const p={...raw,snags:[]};
+    for(const rawSnag of raw.snags){
+      if(!rawSnag||typeof rawSnag.id!=="string")throw new Error(`Invalid snag in project ${raw.name||raw.id}.`);
+      const s={...rawSnag};
+      s.originalPhoto=await decodeIncomingPhoto(rawSnag.originalPhoto,zip);
+      s.closedPhoto=await decodeIncomingPhoto(rawSnag.closedPhoto,zip);
+      p.snags.push(s);
+    }
+    prepared.push(p);
+  }
+  return prepared;
+}
+async function mergeIncomingRecords(incoming){
+  const existing=await projects();
+  const byId=new Map(existing.map(p=>[p.id,{...p,snags:[...(p.snags||[])]}]));
+  let addedProjects=0,addedSnags=0,duplicates=0,conflicts=0;
+  for(const source of incoming){
+    let target=byId.get(source.id);
+    if(!target){target={...source,snags:[]};byId.set(target.id,target);addedProjects++}
+    const seen=new Map(target.snags.map(s=>[s.id,s]));
+    for(const incomingSnag of source.snags||[]){
+      const prior=seen.get(incomingSnag.id);
+      if(!prior){target.snags.push(incomingSnag);seen.set(incomingSnag.id,incomingSnag);addedSnags++;continue}
+      if(snagFingerprint(prior)===snagFingerprint(incomingSnag)){
+        if(!prior.originalPhoto&&incomingSnag.originalPhoto)prior.originalPhoto=incomingSnag.originalPhoto;
+        if(!prior.closedPhoto&&incomingSnag.closedPhoto)prior.closedPhoto=incomingSnag.closedPhoto;
+        duplicates++;continue
+      }
+      const copy={...incomingSnag,id:uid(),serialNumber:Math.max(0,...target.snags.map(s=>Number(s.serialNumber)||0))+1};
+      target.snags.push(copy);seen.set(copy.id,copy);addedSnags++;conflicts++;
+    }
+  }
+  const merged=[...byId.values()];
+  const tx=db.transaction(STORE,"readwrite"),store=tx.objectStore(STORE);
+  merged.forEach(p=>store.put(p));
+  await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("Import transaction was cancelled"))});
+  return {projects:addedProjects,snags:addedSnags,duplicates,conflicts,totalProjects:merged.length,totalSnags:merged.reduce((n,p)=>n+(p.snags||[]).length,0)};
 }
 async function restore(file){
   try{
-    const parsed=JSON.parse(await file.text());if(parsed.app!=="QuickOps"||!Array.isArray(parsed.records))throw new Error("Invalid QuickOps backup");
-    const restored=await Promise.all(parsed.records.map(async record=>{
-      if(record.kind!=="project")return record;
-      return {...record,snags:await Promise.all((record.snags||[]).map(async snag=>({...snag,originalPhoto:dataURLToBlob(snag.originalPhoto),closedPhoto:dataURLToBlob(snag.closedPhoto)})))};
-    }));
-    const photoCount=restored.reduce((n,r)=>n+(r.kind==="project"?(r.snags||[]).reduce((m,s)=>m+(s.originalPhoto?1:0)+(s.closedPhoto?1:0),0):0),0);
-    if(!confirm(`Restore this backup? Current projects on this device will be replaced.\n\n${restored.filter(x=>x.kind==="project").length} project(s) and ${photoCount} photo(s) will be restored.`))return;
-    await new Promise((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite"),st=tx.objectStore(STORE);st.clear();restored.forEach(x=>st.put(x));tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("Could not restore backup"));tx.onabort=()=>reject(tx.error||new Error("Restore was cancelled"))});
-    toast(`Backup restored · ${photoCount} photo(s).`);await renderProjects();
-  }catch(e){alert("Unable to restore: "+e.message)}
+    let parsed,zip=null;
+    if(file.name.toLowerCase().endsWith(".zip")){
+      if(!window.JSZip)throw new Error("ZIP support is unavailable. Connect to the internet and retry.");
+      zip=await JSZip.loadAsync(file);
+      const projectEntry=zip.file("project.json");
+      if(!projectEntry)throw new Error("ZIP backup does not contain project.json.");
+      parsed=JSON.parse(await projectEntry.async("string"));
+      if(parsed.app!=="QuickOps"||!Array.isArray(parsed.records))throw new Error("Invalid QuickOps ZIP backup.");
+      const infoEntry=zip.file("backup_info.json");
+      if(infoEntry){const info=JSON.parse(await infoEntry.async("string"));if(info.app!=="QuickOps")throw new Error("Invalid backup_info.json.");}
+    }else{
+      parsed=JSON.parse(await file.text());
+      if(parsed.app!=="QuickOps"||!Array.isArray(parsed.records))throw new Error("Invalid QuickOps JSON backup.");
+    }
+    toast("Validating backup and photographs…");
+    const incoming=await prepareIncomingRecords(parsed.records,zip);
+    const photoCount=incoming.reduce((n,p)=>n+(p.snags||[]).reduce((m,s)=>m+(s.originalPhoto?1:0)+(s.closedPhoto?1:0),0),0);
+    const summary=await mergeIncomingRecords(incoming);
+    await renderProjects();
+    alert(`Import complete.\nNew projects: ${summary.projects}\nNew snags: ${summary.snags}\nDuplicate snags skipped: ${summary.duplicates}\nConflicting snag IDs preserved as new entries: ${summary.conflicts}\nPhotographs imported: ${photoCount}\n\nExisting projects and records were not cleared.`);
+    toast("Backup merged successfully.");
+  }catch(e){console.error("Import failed",e);alert("Unable to import backup: "+e.message)}
 }
-
 $("newProjectBtn").onclick=()=>openProjectForm();
 $("projectForm").onsubmit=async e=>{e.preventDefault();const name=$("projectName").value.trim();if(!name)return;
   if(projectEditId){const p=await getProject(projectEditId);if(!p)return;p.name=name;p.location=$("projectPlace").value.trim();await putRecord(p);toast("Project updated.")}
@@ -280,14 +411,15 @@ $("addSnagBtn").onclick=()=>openSnagForm();
 $("snagForm").onsubmit=saveSnag;
 $("exportBtn").onclick=exportExcel;
 $("backupBtn").onclick=()=>modal("backupModal");
-$("downloadBackup").onclick=backup;
-$("restoreFile").onchange=e=>{if(e.target.files[0])restore(e.target.files[0]);e.target.value=""};
+$("downloadBackup").onclick=()=>backup(true);
+$("downloadFullBackup").onclick=()=>backup(false);
+$("restoreFile").onchange=async e=>{const files=[...(e.target.files||[])];for(const file of files)await restore(file);e.target.value=""};
 $("viewContent").addEventListener("click",()=>{});
 document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>modal(b.dataset.close,false));
 bindPhoto("original");bindPhoto("closed");
 document.querySelectorAll("[data-open-camera]").forEach(b=>b.addEventListener("click",()=>openCamera(b.dataset.openCamera)));
 $("closeCameraBtn").onclick=stopCamera;$("flashBtn").onclick=toggleTorch;$("captureBtn").onclick=captureCameraPhoto;
-$("nativeCameraBtn").onclick=async()=>{const target=cameraTarget;await stopCamera();$(target+"Photo").click()};
+$("nativeCameraBtn").onclick=async()=>{const target=cameraTarget;await stopCamera();$(target+"CameraPhoto").click()};
 
 openDB().then(async()=>{await migrateLegacyValues();await renderProjects()}).catch(e=>alert("QuickOps could not open local storage: "+e.message));
 window.addEventListener("pagehide",()=>{if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop())});

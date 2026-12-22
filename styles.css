@@ -8,3 +8,5 @@
 
 /* Mobile camera controls */
 .photo-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}.photo-pick{width:100%;min-width:0;text-align:left;background:#fff;color:var(--ink);font:inherit}.photo-pick.choose-photo{display:flex;align-items:center;gap:11px;border:1px dashed #cbd4e1;border-radius:11px;padding:12px;cursor:pointer;margin:0}.camera-modal{width:min(100%,620px)!important}.camera-modal video{display:block;width:100%;max-height:62dvh;min-height:220px;object-fit:contain;background:#101827;border-radius:12px}.camera-status{font-size:12px;color:var(--muted);margin:10px 0 0}.camera-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.camera-actions button{flex:1;min-width:105px}.camera-actions button:disabled{opacity:.45;cursor:not-allowed}@media(max-width:520px){.photo-controls{grid-template-columns:1fr}.camera-actions button{min-height:44px}}
+
+.app-footer{max-width:1060px;margin:0 auto;padding:18px 24px 30px;text-align:center;color:#8b95a4;font-size:11px;letter-spacing:.25px;border-top:1px solid var(--line)}@media(max-width:650px){.app-footer{padding:16px 16px 24px}}

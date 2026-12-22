@@ -10,6 +10,7 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 </head>
 <body>
 <header class="topbar">
@@ -43,6 +44,7 @@
     <div id="emptySnags" class="empty compact hidden"><div class="emptyicon">＋</div><h3>No snags recorded</h3><p>Add your first inspection finding.</p></div>
   </section>
 </main>
+<footer class="app-footer">© Bisor Davidson</footer>
 
 <div class="modal-backdrop hidden" id="projectModal">
   <form class="modal" id="projectForm">
@@ -70,12 +72,14 @@
       <label>Priority<select id="priority"><option>Low</option><option selected>Medium</option><option>High</option></select></label>
       <div class="photo-field">
         <div class="photo-title">Original picture <span>Required for best records</span></div>
-        <div class="photo-controls"><button type="button" class="photo-pick" data-open-camera="original"><span class="camera">⌖</span><span class="photo-copy"><b>Open camera</b><small>Take a new photo · Flash control where supported</small></span></button><label class="photo-pick choose-photo"><input id="originalPhoto" type="file" accept="image/*" capture="environment"><span class="camera">＋</span><span class="photo-copy"><b>Choose photo</b><small>Use phone camera or photo library</small></span></label></div>
+        <div class="photo-controls"><button type="button" class="photo-pick" data-open-camera="original"><span class="camera">⌖</span><span class="photo-copy"><b>Open camera</b><small>Take a new photo · Flash control where supported</small></span></button><label class="photo-pick choose-photo"><input id="originalPhoto" type="file" accept="image/*"><span class="camera">＋</span><span class="photo-copy"><b>Choose photo</b><small>Choose from Photos or Files</small></span></label></div>
+        <input id="originalCameraPhoto" class="hidden" type="file" accept="image/*" capture="environment">
         <img id="originalPreview" class="preview hidden" alt="Original snag photo preview">
       </div>
       <div class="photo-field">
         <div class="photo-title">Closed picture <span>Added when rectified</span></div>
-        <div class="photo-controls"><button type="button" class="photo-pick" data-open-camera="closed"><span class="camera">⌖</span><span class="photo-copy"><b>Open camera</b><small>Take a new photo · Flash control where supported</small></span></button><label class="photo-pick choose-photo"><input id="closedPhoto" type="file" accept="image/*" capture="environment"><span class="camera">＋</span><span class="photo-copy"><b>Choose photo</b><small>Use phone camera or photo library</small></span></label></div>
+        <div class="photo-controls"><button type="button" class="photo-pick" data-open-camera="closed"><span class="camera">⌖</span><span class="photo-copy"><b>Open camera</b><small>Take a new photo · Flash control where supported</small></span></button><label class="photo-pick choose-photo"><input id="closedPhoto" type="file" accept="image/*"><span class="camera">＋</span><span class="photo-copy"><b>Choose photo</b><small>Choose from Photos or Files</small></span></label></div>
+        <input id="closedCameraPhoto" class="hidden" type="file" accept="image/*" capture="environment">
         <img id="closedPreview" class="preview hidden" alt="Closed snag photo preview">
       </div>
     </div>
@@ -94,10 +98,11 @@
 <div class="modal-backdrop hidden" id="backupModal">
   <div class="modal">
     <div class="modalhead"><div><p class="eyebrow">YOUR DATA</p><h2>Backup & restore</h2></div><button class="closebtn" data-close="backupModal">×</button></div>
-    <p class="muted">QuickOps stores projects and photos only on this device. The full backup includes project details, snag details, and original and closed photos. Keep the downloaded JSON file safe before changing or resetting your phone. Large projects may create large backup files.</p>
-    <button class="primary full" id="downloadBackup">Download full backup</button>
-    <label class="restorepick">Restore from backup<input type="file" id="restoreFile" accept="application/json,.json"></label>
-    <p class="tiny">Restoring replaces the projects currently stored on this device.</p>
+    <p class="muted">QuickOps stores projects and photos only on this device. Download a backup regularly, especially before changing or resetting your phone.</p>
+    <button class="primary full" id="downloadBackup">Download compact ZIP backup</button>
+    <button class="secondary full" id="downloadFullBackup" style="margin-top:9px">Download original-quality ZIP backup</button>
+    <label class="restorepick">Import & merge backup (ZIP or old JSON)<input type="file" id="restoreFile" accept=".zip,.json,application/zip,application/json" multiple></label>
+    <p class="tiny">Compact ZIP: photos are resized to a maximum 1920 px and JPEG-compressed for smaller backups. Original-quality ZIP: photo files are preserved as stored. Neither export changes photos in QuickOps. Imports merge with existing projects; older JSON backups remain supported.</p>
   </div>
 </div>
 
