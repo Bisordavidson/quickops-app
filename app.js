@@ -2,6 +2,10 @@ const DB_NAME = "quickops-local";
 const STORE = "records";
 let db, activeProjectId = null, activeSnagId = null, editMode = false, projectEditId = null;
 let originalBlob = null, closedBlob = null;
+const BACKUP_PHOTO_LIMIT = 200 * 1024, BACKUP_MAX_EDGE = 1920;
+let backupProjects = [], backupBusy = false;
+const SNAG_UNDO_ID = "__quickops_last_deleted_snag_v10__";
+let toastTimer, confirmationBusy = false;
 let cameraStream = null, cameraTarget = null, torchOn = false, torchAvailable = false;
 
 const $ = id => document.getElementById(id);
@@ -12,11 +16,43 @@ function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open(D
 function allRecords(){return new Promise((resolve,reject)=>{const r=db.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error)})}
 function putRecord(v){return new Promise((resolve,reject)=>{const t=db.transaction(STORE,"readwrite");t.objectStore(STORE).put(v);t.oncomplete=resolve;t.onerror=()=>reject(t.error)})}
 function deleteRecord(id){return new Promise((resolve,reject)=>{const t=db.transaction(STORE,"readwrite");t.objectStore(STORE).delete(id);t.oncomplete=resolve;t.onerror=()=>reject(t.error)})}
-async function projects(){return (await allRecords()).filter(x=>x.kind==="project")}
-async function getProject(id){return (await projects()).find(p=>p.id===id)}
+function getRecord(id){return new Promise((resolve,reject)=>{const r=db.transaction(STORE).objectStore(STORE).get(id);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+async function storedProjects(){return (await allRecords()).filter(x=>x.kind==="project")}
+async function projects(){return (await storedProjects()).filter(p=>!p.deletedAt)}
+async function getProject(id){if(!id)return null;const p=await getRecord(id);return p?.kind==="project"&&!p.deletedAt?p:null}
+// All state transitions involving the project and pending snag are atomic.
+function updateRecovery(projectId, change){return new Promise((resolve,reject)=>{
+  const tx=db.transaction(STORE,"readwrite"),store=tx.objectStore(STORE);
+  const pr=store.get(projectId),ur=store.get(SNAG_UNDO_ID);let result,ran=false,failure;
+  function run(){
+    if(ran||pr.readyState!=="done"||ur.readyState!=="done")return;
+    ran=true;
+    try{result=change(pr.result,ur.result,store)}catch(e){failure=e;tx.abort()}
+  }
+  pr.onsuccess=run;ur.onsuccess=run;
+  tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(failure||tx.error||new Error("Storage transaction cancelled"));tx.onerror=()=>reject(tx.error);
+})}
+function safely(fn){return (...args)=>Promise.resolve().then(()=>fn(...args)).catch(e=>{console.error(e);toast("Could not complete the action. Please try again.")})}
+function confirmDestructive(title,message,action){
+  if(confirmationBusy)return Promise.resolve(false);
+  const dialog=$("confirmDialog");
+  if(!dialog.showModal)return Promise.resolve(confirm(title+"\n\n"+message));
+  confirmationBusy=true;$("confirmTitle").textContent=title;$("confirmMessage").textContent=message;$("confirmAction").textContent=action;
+  dialog.returnValue="cancel";
+  return new Promise(resolve=>{
+    dialog.addEventListener("close",()=>{confirmationBusy=false;resolve(dialog.returnValue==="confirm")},{once:true});
+    dialog.showModal();
+  });
+}
 function show(id){$(id).classList.remove("hidden")}
 function hide(id){$(id).classList.add("hidden")}
-function toast(msg){$("toast").textContent=msg;show("toast");setTimeout(()=>hide("toast"),2500)}
+function toast(msg,undo=null){
+  clearTimeout(toastTimer);
+  $("toastMessage").textContent=msg;
+  const button=$("toastUndoBtn");button.classList.toggle("hidden",!undo);
+  button.onclick=undo?safely(async()=>{button.disabled=true;try{await undo()}finally{button.disabled=false}}):null;
+  show("toast");toastTimer=setTimeout(()=>hide("toast"),undo?10000:3500);
+}
 function modal(id,on=true){on?show(id):hide(id)}
 function openPhoto(blob){return blob?URL.createObjectURL(blob):""}
 function statusOf(s){return s.status||"Open"}
@@ -25,22 +61,66 @@ function serial(n){return String(n).padStart(3,"0")}
 const CATEGORIES=["HVAC","ELECTRICAL","PLUMBING","CIVIL","MECHANICAL","FLS","CBES","OTHERS","SPECIALIST","FACADE"];
 function normalizedCategory(value){const v=String(value||"").toUpperCase();if(CATEGORIES.includes(v))return v;if(["BMS","CBS","SPECIALISED","SPECIALIZED"].includes(v))return "SPECIALIST";if(v==="OTHER")return "OTHERS";return "OTHERS"}
 function normalizedPriority(value){return String(value||"").toLowerCase()==="critical"?"High":(["Low","Medium","High"].find(x=>x.toLowerCase()===String(value||"").toLowerCase())||"Medium")}
-async function migrateLegacyValues(){for(const p of await projects()){let changed=false;for(const s of p.snags||[]){const c=normalizedCategory(s.trade),pr=normalizedPriority(s.priority);if(s.trade!==c){s.trade=c;changed=true}if(s.priority!==pr){s.priority=pr;changed=true}for(const field of ["originalPhoto","closedPhoto"]){if(typeof s[field]==="string"&&s[field].startsWith("data:image/")){try{s[field]=await (await fetch(s[field])).blob();changed=true}catch(err){console.warn("Legacy photo conversion failed",field,err)}}}}if(changed)await putRecord(p)}}
+async function migrateLegacyValues(){for(const p of await storedProjects()){let changed=false;for(const s of p.snags||[]){const c=normalizedCategory(s.trade),pr=normalizedPriority(s.priority);if(s.trade!==c){s.trade=c;changed=true}if(s.priority!==pr){s.priority=pr;changed=true}for(const field of ["originalPhoto","closedPhoto"]){if(typeof s[field]==="string"&&s[field].startsWith("data:image/")){try{s[field]=await (await fetch(s[field])).blob();changed=true}catch(err){console.warn("Legacy photo conversion failed",field,err)}}}}if(changed)await putRecord(p)}}
 
+function setNav(active){
+  for(const [id,selected] of [["navProjects",active==="projects"],["navTrash",active==="trash"]]){
+    if(selected)$(id).setAttribute("aria-current","page");else $(id).removeAttribute("aria-current");
+  }
+}
+function updateTrashBadge(count){$("trashBadge").textContent=count;$("trashBadge").classList.toggle("hidden",!count)}
+async function renderRecoveryBar(){
+  const pending=await getRecord(SNAG_UNDO_ID);
+  const project=pending?await getProject(pending.projectId):null;
+  if(!pending||!project){hide("snagUndoBar");return}
+  $("snagUndoText").textContent="Snag "+serial(pending.snag.serialNumber)+" deleted · "+project.name;
+  show("snagUndoBar");
+}
 async function renderProjects(){
-  hide("detailScreen");show("projectsScreen");
+  activeProjectId=null;activeSnagId=null;
+  hide("trashScreen");hide("detailScreen");show("projectsScreen");setNav("projects");
   const list=$("projectList");list.innerHTML="";
-  const ps=(await projects()).sort((a,b)=>b.createdAt-a.createdAt);
-  $("emptyProjects").classList.toggle("hidden",ps.length>0);
-  ps.forEach(p=>{
-    const snags=p.snags||[],open=snags.filter(s=>statusOf(s)!=="Closed").length,closed=snags.length-open;
+  const stored=await storedProjects(),ps=stored.filter(p=>!p.deletedAt).sort((a,b)=>b.createdAt-a.createdAt);
+  updateTrashBadge(stored.length-ps.length);
+  const allSnags=ps.flatMap(p=>p.snags||[]),closedTotal=allSnags.filter(s=>statusOf(s)==="Closed").length;
+  $("overviewTotal").textContent=serial(allSnags.length);$("overviewOpen").textContent=serial(allSnags.length-closedTotal);$("overviewClosed").textContent=serial(closedTotal);
+  const query=$("projectSearch").value.trim().toLocaleLowerCase();
+  const filtered=ps.filter(p=>!query||[p.name,p.location].some(v=>String(v||"").toLocaleLowerCase().includes(query)));
+  $("emptyProjects").classList.toggle("hidden",filtered.length>0);
+  $("emptyProjects").querySelector("h3").textContent=ps.length?"No matching projects":"No projects yet";
+  $("emptyProjects").querySelector("p").textContent=ps.length?"Try another search.":"Create your first project to start recording snags.";
+  filtered.forEach(p=>{
+    const snags=p.snags||[],open=snags.filter(s=>statusOf(s)!=="Closed").length,closed=snags.length-open,percent=snags.length?Math.round(closed/snags.length*100):0;
     const card=document.createElement("article");card.className="project-card-wrap";
-    card.innerHTML=`<button type="button" class="project-card-open"><h3>${esc(p.name)}</h3><p>${esc(p.location||"Project location not specified")}</p><div class="card-bottom"><span><b>${snags.length}</b> Total</span><span><b>${open}</b> Open</span><span><b>${closed}</b> Closed</span></div></button><div class="project-actions"><button type="button" class="project-edit">Edit project</button><button type="button" class="project-delete">Delete project</button></div>`;
-    card.querySelector(".project-card-open").onclick=()=>openProject(p.id);
+    card.innerHTML=`<button type="button" class="project-card-open"><h3>${esc(p.name)}</h3><p>${esc(p.location||"Project location not specified")}</p><div class="card-bottom"><span><b>${snags.length}</b> Total</span><span><b>${open}</b> Open</span><span><b>${closed}</b> Closed</span></div><div class="project-progress"><span class="progress-track" aria-hidden="true"><span class="progress-fill" style="width:${percent}%"></span></span><span>${percent}% closed</span></div></button><div class="project-actions"><button type="button" class="project-edit">Edit project</button><button type="button" class="project-delete">Delete project</button></div>`;
+    card.querySelector(".project-card-open").onclick=safely(()=>openProject(p.id));
     card.querySelector(".project-edit").onclick=()=>openProjectForm(p);
-    card.querySelector(".project-delete").onclick=()=>deleteProject(p);
+    card.querySelector(".project-delete").onclick=safely(()=>deleteProject(p));
     list.appendChild(card);
   });
+  await renderRecoveryBar();
+}
+async function renderTrash(){
+  activeProjectId=null;activeSnagId=null;
+  hide("detailScreen");hide("projectsScreen");show("trashScreen");setNav("trash");
+  const items=(await storedProjects()).filter(p=>p.deletedAt).sort((a,b)=>b.deletedAt-a.deletedAt);
+  updateTrashBadge(items.length);$("trashCount").textContent=items.length+" deleted project"+(items.length===1?"":"s");
+  $("emptyTrashBtn").disabled=!items.length;$("emptyTrash").classList.toggle("hidden",items.length>0);
+  const list=$("trashList");list.replaceChildren();
+  for(const p of items){
+    const snags=p.snags||[],photoCount=snags.reduce((n,s)=>n+Number(!!s.originalPhoto)+Number(!!s.closedPhoto),0);
+    const card=document.createElement("article");card.className="project-card-wrap trash-card";
+    card.innerHTML=`<h3>${esc(p.name)}</h3><p>${snags.length} snags · ${photoCount} photos · Deleted ${esc(new Date(p.deletedAt).toLocaleDateString())}</p><div class="project-actions"><button type="button" class="trash-restore">Restore</button><button type="button" class="trash-permanent">Delete permanently</button></div>`;
+    card.querySelector(".trash-restore").onclick=safely(()=>restoreProject(p.id));
+    card.querySelector(".trash-permanent").onclick=safely(()=>permanentDeleteProject(p));
+    list.appendChild(card);
+  }
+  await renderRecoveryBar();
+}
+async function refreshCurrentScreen(){
+  if(!$("trashScreen").classList.contains("hidden"))return renderTrash();
+  if(!$("detailScreen").classList.contains("hidden")&&await getProject(activeProjectId)){await renderSnags();await renderRecoveryBar();return}
+  return renderProjects();
 }
 function openProjectForm(project=null){
   projectEditId=project?.id||null;
@@ -51,17 +131,87 @@ function openProjectForm(project=null){
 }
 async function deleteProject(project){
   const count=(project.snags||[]).length;
-  const message=`Delete project “${project.name}” and all ${count} associated snag${count===1?"":"s"}? This cannot be undone. Download a backup first if you may need these records.`;
-  if(!confirm(message))return;
-  await deleteRecord(project.id);
-  if(activeProjectId===project.id)activeProjectId=null;
-  await renderProjects();toast("Project and associated snags deleted.");
+  if(!await confirmDestructive("Delete project?",`Move “${project.name}” and its ${count} snag${count===1?"":"s"}, including photographs, to Trash? You can restore it later.`,"Delete project"))return;
+  const moved=await updateRecovery(project.id,(p,undo,store)=>{
+    if(!p||p.kind!=="project"||p.deletedAt)return false;
+    p.deletedAt=Date.now();store.put(p);return true;
+  });
+  if(!moved)return;
+  await renderProjects();toast("Project moved to Trash",()=>restoreProject(project.id));
+}
+async function restoreProject(id){
+  const restored=await updateRecovery(id,(p,undo,store)=>{
+    if(!p||p.kind!=="project"||!p.deletedAt)return false;
+    delete p.deletedAt;store.put(p);return true;
+  });
+  await refreshCurrentScreen();
+  if(restored)toast("Project restored with all snags and photographs.");
+  else toast("Project is no longer in Trash.");
+}
+async function permanentDeleteProject(project){
+  if(!await confirmDestructive("Permanently delete project?",`“${project.name}” and all its snags and photographs will be permanently removed from this device. This cannot be undone.`,"Delete permanently"))return;
+  const removed=await updateRecovery(project.id,(p,undo,store)=>{
+    if(!p||p.kind!=="project"||!p.deletedAt)return false;
+    store.delete(p.id);if(undo?.projectId===p.id)store.delete(SNAG_UNDO_ID);return true;
+  });
+  await refreshCurrentScreen();
+  toast(removed?"Project permanently deleted.":"Project is no longer in Trash.");
+}
+async function emptyTrash(){
+  const count=(await storedProjects()).filter(p=>p.deletedAt).length;
+  if(!count||!await confirmDestructive("Empty Trash?",`Permanently delete all ${count} project${count===1?"":"s"} in Trash, including snags and photos? This cannot be undone.`,"Empty Trash"))return;
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction(STORE,"readwrite"),store=tx.objectStore(STORE),r=store.getAll();
+    r.onsuccess=()=>{
+      const items=r.result.filter(p=>p.kind==="project"&&p.deletedAt),ids=new Set(items.map(p=>p.id));
+      for(const p of items)store.delete(p.id);
+      const undo=r.result.find(p=>p.id===SNAG_UNDO_ID);
+      if(undo&&ids.has(undo.projectId))store.delete(SNAG_UNDO_ID);
+    };
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("Trash deletion cancelled"));
+  });
+  await renderTrash();toast("Trash emptied.");
+}
+async function deleteSnag(projectId,snagId){
+  const removed=await updateRecovery(projectId,(p,undo,store)=>{
+    if(!p||p.kind!=="project"||p.deletedAt)return null;
+    const index=p.snags.findIndex(s=>s.id===snagId);
+    if(index<0)return null;
+    const snag=p.snags[index];
+    // Reserve the highest serial so later additions never reuse it.
+    p.lastSerialNumber=Math.max(Number(p.lastSerialNumber)||0,...p.snags.map(s=>Number(s.serialNumber)||0));
+    p.snags.splice(index,1);
+    const pending={id:SNAG_UNDO_ID,kind:"snagUndo",projectId:p.id,snag,index,deletedAt:Date.now(),token:uid()};
+    store.put(p);store.put(pending);return pending;
+  });
+  if(!removed)return;
+  modal("viewModal",false);
+  await refreshCurrentScreen();toast("Snag "+serial(removed.snag.serialNumber)+" deleted",()=>undoLastSnag(removed.token));
+}
+async function undoLastSnag(expectedToken=null){
+  const pending=await getRecord(SNAG_UNDO_ID);
+  if(!pending||(expectedToken&&pending.token!==expectedToken)){toast("No matching snag deletion to undo.");return}
+  const result=await updateRecovery(pending.projectId,(p,undo,store)=>{
+    if(!undo||undo.token!==pending.token)return "replaced";
+    if(!p||p.kind!=="project")return "missing";
+    if(p.deletedAt)return "trash";
+    // A backup import may already have restored this snag. Avoid duplicates.
+    if(!p.snags.some(s=>s.id===undo.snag.id)){
+      const snag={...undo.snag};
+      if(p.snags.some(s=>Number(s.serialNumber)===Number(snag.serialNumber)))snag.serialNumber=nextSerial(p);
+      p.lastSerialNumber=Math.max(Number(p.lastSerialNumber)||0,Number(snag.serialNumber)||0);
+      p.snags.splice(Math.min(undo.index,p.snags.length),0,snag);store.put(p);
+    }
+    store.delete(SNAG_UNDO_ID);return "restored";
+  });
+  await refreshCurrentScreen();
+  toast(result==="restored"?"Snag restored.":result==="trash"?"Restore its project from Trash first.":"No matching snag deletion to undo.");
 }
 async function openProject(id){
-  activeProjectId=id;const p=await getProject(id);if(!p)return;
-  hide("projectsScreen");show("detailScreen");
+  const p=await getProject(id);if(!p)return;activeProjectId=id;
+  hide("trashScreen");hide("projectsScreen");show("detailScreen");setNav("projects");
   $("projectTitle").textContent=p.name;$("projectLocation").textContent=p.location;
-  renderSnags();
+  await renderSnags();await renderRecoveryBar();
 }
 async function renderSnags(){
   const p=await getProject(activeProjectId);if(!p)return;
@@ -77,7 +227,7 @@ async function renderSnags(){
     b.onclick=()=>viewSnag(s.id);list.appendChild(b);
   });
 }
-function nextSerial(p){return Math.max(0,...p.snags.map(s=>s.serialNumber||0))+1}
+function nextSerial(p){return Math.max(0,Number(p.lastSerialNumber)||0,...p.snags.map(s=>Number(s.serialNumber)||0))+1}
 function resetPhotoPreview(which){const input=$(which+"Photo"),preview=$(which+"Preview");input.value="";preview.src="";hide(which+"Preview");if(which==="original")originalBlob=null;else closedBlob=null}
 function setPhotoBlob(which, blob){
   if(which==="original")originalBlob=blob;else closedBlob=blob;
@@ -85,26 +235,39 @@ function setPhotoBlob(which, blob){
   if(img.dataset.objectUrl)URL.revokeObjectURL(img.dataset.objectUrl);
   img.dataset.objectUrl=URL.createObjectURL(blob);img.src=img.dataset.objectUrl;show(which+"Preview");
 }
+// Create a bounded JPEG copy for backup only; never overwrite the live source.
 async function compressMasterPhoto(source){
   const img=await loadImage(source);
-  let maxEdge=1920,quality=.84,blob=null;
-  for(let dimensionTry=0;dimensionTry<4;dimensionTry++){
-    const scale=Math.min(maxEdge/Math.max(img.width,img.height),1);
-    const canvas=document.createElement("canvas");
-    canvas.width=Math.max(1,Math.round(img.width*scale));
-    canvas.height=Math.max(1,Math.round(img.height*scale));
-    const ctx=canvas.getContext("2d",{alpha:false});
-    ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.drawImage(img,0,0,canvas.width,canvas.height);
-    for(const q of [quality,.80,.76,.72,.68]){
-      blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",q));
-      if(blob&&blob.size<=400*1024)break;
+  const edge=Math.max(img.naturalWidth,img.naturalHeight);
+  if(!edge)throw new Error("Image dimensions are unavailable.");
+  if(source.type==="image/jpeg" && source.size>0 && source.size<=BACKUP_PHOTO_LIMIT && edge<=BACKUP_MAX_EDGE){img.src="";return source}
+  let maxEdge=Math.min(edge,BACKUP_MAX_EDGE);
+  const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{alpha:false});
+  if(!ctx)throw new Error("Image processing is unavailable.");
+  try{
+    while(true){
+      const scale=maxEdge/edge;
+      canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+      canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+      ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(img,0,0,canvas.width,canvas.height);
+      let lastSize=Infinity;
+      // Preserve detail at the largest practical resolution, then reduce dimensions.
+      for(const quality of [.84,.76,.68,.60]){
+        const encoded=await new Promise((resolve,reject)=>{
+          try{canvas.toBlob(resolve,"image/jpeg",quality)}catch(e){reject(e)}
+        });
+        if(!encoded||encoded.type!=="image/jpeg"||!encoded.size)throw new Error("JPEG encoding failed.");
+        if(encoded.size<=BACKUP_PHOTO_LIMIT)return encoded;
+        lastSize=encoded.size;
+      }
+      if(maxEdge<=256)throw new Error("Photo cannot be reduced to the compact backup size limit.");
+      maxEdge=Math.max(256,Math.floor(maxEdge*Math.max(.60,Math.min(.88,Math.sqrt(BACKUP_PHOTO_LIMIT/lastSize)*.96))));
     }
-    if(blob&&blob.size<=450*1024)break;
-    maxEdge=Math.round(maxEdge*.88);quality=.78;
+  }finally{
+    // Free large canvas backing stores promptly, particularly on iPhone.
+    canvas.width=1;canvas.height=1;img.src="";
   }
-  if(!blob)throw new Error("This image format could not be processed by the browser.");
-  return blob;
 }
 async function chooseAndProcessPhoto(which,file){
   if(!file)return;
@@ -185,26 +348,27 @@ async function saveSnag(e){
   const old=editMode?p.snags.find(s=>s.id===activeSnagId):null;
   const snag={id:old?.id||uid(),serialNumber:old?.serialNumber||nextSerial(p),date:$("snagDate").value||today(),assetDetails:$("assetDetails").value.trim(),assetLocation:$("assetLocation").value.trim(),floor:$("floor").value.trim(),description:desc,proposedAction:$("proposedAction").value.trim(),trade:normalizedCategory($("trade").value),priority:normalizedPriority($("priority").value),status:old?.status||"Open",originalPhoto:originalBlob||old?.originalPhoto||null,closedPhoto:closedBlob||old?.closedPhoto||null,closedDate:old?.closedDate||null};
   if(old){p.snags=p.snags.map(s=>s.id===old.id?snag:s)}else p.snags.push(snag);
+  p.lastSerialNumber=Math.max(Number(p.lastSerialNumber)||0,Number(snag.serialNumber)||0);
   await putRecord(p);modal("snagModal",false);await renderSnags();toast("Snag saved on this device.");
 }
 async function viewSnag(id){
-  const p=await getProject(activeProjectId),s=p.snags.find(x=>x.id===id);if(!s)return;activeSnagId=id;
+  const p=await getProject(activeProjectId),s=p?.snags.find(x=>x.id===id);if(!s)return;activeSnagId=id;
   $("viewSerial").textContent=serial(s.serialNumber);$("viewAsset").textContent=s.assetDetails||"Asset not specified";
   const date=new Date(s.date+"T00:00:00").toLocaleDateString();
   const photo=(blob,label)=>blob?`<div><span>${label}</span><img src="${openPhoto(blob)}" alt="${label}"></div>`:"";
   $("viewContent").innerHTML=`<div class="viewgrid"><div class="viewitem"><small>DATE</small><b>${esc(date)}</b></div><div class="viewitem"><small>ASSET LOCATION</small><b>${esc(s.assetLocation||"—")}</b></div><div class="viewitem"><small>FLOOR</small><b>${esc(s.floor||"—")}</b></div><div class="viewitem"><small>TRADE</small><b>${esc(s.trade)}</b></div><div class="viewitem"><small>PRIORITY</small><b>${esc(s.priority)}</b></div><div class="viewitem"><small>STATUS</small><b>${esc(statusOf(s))}</b></div></div><div class="viewdesc"><b>Snag description</b><br>${esc(s.description)}</div><div class="viewdesc"><b>Proposed action</b><br>${esc(s.proposedAction||"—")}</div><div class="viewphotos">${photo(s.originalPhoto,"Original picture")}${photo(s.closedPhoto,"Closed picture")}</div>`;
-  $("deleteSnagBtn").onclick=async()=>{if(confirm("Delete this snag permanently?")){p.snags=p.snags.filter(x=>x.id!==id);await putRecord(p);modal("viewModal",false);renderSnags();toast("Snag deleted.")}};
+  $("deleteSnagBtn").onclick=safely(()=>deleteSnag(p.id,id));
   $("editSnagBtn").onclick=()=>{modal("viewModal",false);openSnagForm(s)};
   $("markClosedBtn").disabled = statusOf(s)==="Closed" || !s.closedPhoto;
   $("markClosedBtn").onclick=async()=>{await markClosed()};
   modal("viewModal");
 }
 async function markClosed(){
-  const p=await getProject(activeProjectId),s=p.snags.find(x=>x.id===activeSnagId);if(!s)return;
+  const p=await getProject(activeProjectId),s=p?.snags.find(x=>x.id===activeSnagId);if(!s)return;
   if(!s.closedPhoto){toast("Add a closed picture before closing this snag.");openSnagForm(s);return}
   s.status="Closed";s.closedDate=today();await putRecord(p);modal("viewModal",false);renderSnags();toast("Snag marked as closed.");
 }
-function loadImage(blob){return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(blob);img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};img.onerror=reject;img.src=url})}
+function loadImage(blob){return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(blob);img.onload=()=>{URL.revokeObjectURL(url);resolve(img)};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("This photograph cannot be decoded by this browser."))};img.src=url})}
 async function compressPhotoForExcel(blob,budgetBytes){
   const img=await loadImage(blob),canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{alpha:false});
   let maxEdge=1280,quality=.72,dataUrl="";
@@ -267,49 +431,128 @@ async function exportExcel(){
   else toast(`Excel exported with ${embeddedPhotoCount} photo(s). ${Math.round(buffer.byteLength/1024)} KB · target ~${targetLabel} MB for ${snags.length} snags.`);
 }
 
-function download(blob,name){const a=document.createElement("a"),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}
+function download(blob,name){
+  const a=document.createElement("a"),url=URL.createObjectURL(blob);
+  a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+const PHOTO_MIME_BY_EXT={jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",heic:"image/heic",heif:"image/heif",gif:"image/gif",bmp:"image/bmp",avif:"image/avif",tif:"image/tiff",tiff:"image/tiff"};
+const PHOTO_EXT_BY_MIME={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/heic":"heic","image/heif":"heif","image/gif":"gif","image/bmp":"bmp","image/avif":"avif","image/tiff":"tiff"};
+function mimeFromPath(path){return PHOTO_MIME_BY_EXT[String(path).split(".").pop().toLowerCase()]||"application/octet-stream"}
 async function photoAsBlob(value){
   if(!value)return null;
   if(value instanceof Blob)return value;
   if(typeof value==="string"&&value.startsWith("data:image/"))return await (await fetch(value)).blob();
   throw new Error("A snag photo is not in a supported format.");
 }
+function formatBackupSize(bytes){return bytes>=1024*1024?(bytes/1024/1024).toFixed(1)+" MB":Math.ceil(bytes/1024)+" KB"}
+function photoSizeForEstimate(value){return value instanceof Blob?value.size:typeof value==="string"?Math.floor(value.length*.75):typeof value?.size==="number"?value.size:0}
+function backupCounts(list){
+  let snags=0,photos=0,bytes=0;
+  for(const p of list)for(const s of p.snags||[]){
+    snags++;
+    for(const field of ["originalPhoto","closedPhoto"])if(s[field]){photos++;bytes+=photoSizeForEstimate(s[field])}
+  }
+  return {snags,photos,bytes};
+}
+function selectedBackupProjects(){
+  const value=$("backupScope").value;
+  return value==="all"?backupProjects:backupProjects.filter(p=>p.id===value.slice(8));
+}
+function updateBackupEstimate(){
+  const list=selectedBackupProjects(),counts=backupCounts(list);
+  $("backupEstimate").textContent=list.length+" project(s) · "+counts.snags+" snag(s) · "+counts.photos+" photo(s)";
+  $("compactEstimate").textContent=counts.photos?"Photo data up to "+formatBackupSize(counts.photos*BACKUP_PHOTO_LIMIT)+" + project data":"Project data only — no photos";
+  $("originalEstimate").textContent="Original photos: "+formatBackupSize(counts.bytes)+" + project data";
+  $("downloadBackup").disabled=backupBusy||!list.length;
+  $("downloadFullBackup").disabled=backupBusy||!list.length;
+}
+async function openBackupModal(){
+  if(backupBusy)return;
+  // Keep a lightweight inventory here, not a second copy of the stored images.
+  backupProjects=(await storedProjects()).map(p=>({id:p.id,name:p.name,deletedAt:p.deletedAt,snags:(p.snags||[]).map(s=>({
+    originalPhoto:s.originalPhoto?{size:photoSizeForEstimate(s.originalPhoto)}:null,
+    closedPhoto:s.closedPhoto?{size:photoSizeForEstimate(s.closedPhoto)}:null
+  }))}));
+  const scope=$("backupScope");
+  scope.replaceChildren(new Option("All projects (including Trash)","all"));
+  for(const p of backupProjects)scope.add(new Option(p.name+(p.deletedAt?" (Trash)":""),"project:"+p.id));
+  const insideProject=!$("detailScreen").classList.contains("hidden")&&backupProjects.some(p=>p.id===activeProjectId);
+  scope.value=insideProject?"project:"+activeProjectId:"all";
+  $("backupProgress").textContent="";
+  updateBackupEstimate();modal("backupModal");
+}
+function setBackupBusy(busy){
+  backupBusy=busy;
+  $("backupScope").disabled=busy;
+  $("restoreFile").disabled=busy;
+  $("closeBackupBtn").disabled=busy;
+  updateBackupEstimate();
+}
 async function backup(compact=true){
-  if(!window.JSZip){toast("ZIP library unavailable. Connect to the internet and retry.");return}
+  if(backupBusy)return;
+  if(!window.JSZip){alert("ZIP support is not loaded yet. Refresh QuickOps and retry.");return}
+  const scope=$("backupScope").value,chosen=selectedBackupProjects();
+  if(!chosen.length){toast("No projects to back up.");return}
+  if(!compact&&!confirm("Original-quality backup keeps all photo bytes and can be very large. Continue?"))return;
+  setBackupBusy(true);
+  const progress=msg=>{$("backupProgress").textContent=msg};
   try{
-    const records=await allRecords(),zip=new JSZip(),imageFiles=[];
-    const projectRecords=JSON.parse(JSON.stringify(records));
+    progress("Reading selected projects…");
+    const records=(await allRecords()).filter(p=>p.kind==="project"&&(scope==="all"||p.id===scope.slice(8)));
+    if(!records.length)throw new Error("No selected projects remain.");
+    const counts=backupCounts(records),zip=new JSZip(),imageFiles=[],imageDetails={};
+    let done=0,sourcePhotoBytes=0,backupPhotoBytes=0;
+    // Copy project fields and snag metadata without serializing any original
+    // Blob or legacy Base64 photo into project.json, even temporarily.
+    const projectRecords=[];
     for(let pi=0;pi<records.length;pi++){
-      const sourceProject=records[pi],targetProject=projectRecords[pi];
-      if(sourceProject.kind!=="project")continue;
+      const sourceProject=records[pi],targetProject={...sourceProject,snags:[]};
+      projectRecords.push(targetProject);
       for(let si=0;si<(sourceProject.snags||[]).length;si++){
-        const sourceSnag=sourceProject.snags[si],targetSnag=targetProject.snags[si];
+        const sourceSnag=sourceProject.snags[si];
+        const {originalPhoto,closedPhoto,...details}=sourceSnag;
+        const targetSnag={...details,originalPhoto:null,closedPhoto:null};
+        targetProject.snags.push(targetSnag);
         for(const field of ["originalPhoto","closedPhoto"]){
-          if(!sourceSnag[field]){targetSnag[field]=null;continue}
-          const original=await photoAsBlob(sourceSnag[field]);
-          // Compact mode recompresses a copy only. Original-quality mode preserves the
-          // source bytes. Neither option changes the photograph stored in IndexedDB.
-          const backupPhoto=compact?await compressMasterPhoto(original):original;
-          const suffix=field==="originalPhoto"?"original":"closed";
-          const sourceExt=({"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/heic":"heic","image/heif":"heif"}[original.type]||"img");
-          const ext=compact?"jpg":sourceExt;
-          const safeId=String(sourceSnag.id||si+1).replace(/[^a-zA-Z0-9_-]/g,"").slice(0,32);
-          const path=`images/project_${String(pi+1).padStart(3,"0")}/snag_${String(sourceSnag.serialNumber||si+1).padStart(3,"0")}_${safeId}_${suffix}.${ext}`;
-          zip.file(path,backupPhoto);
-          targetSnag[field]={__quickopsImageRef:path};
+          if(!sourceSnag[field])continue;
+          const label=field==="originalPhoto"?"original":"closed";
+          progress((compact?"Optimising":"Packaging")+" photo "+(done+1)+" of "+counts.photos+"…");
+          let original,backupPhoto;
+          try{
+            original=await photoAsBlob(sourceSnag[field]);
+            if(!original.size)throw new Error("Photo file is empty.");
+            backupPhoto=compact?await compressMasterPhoto(original):original;
+            if(compact&&backupPhoto.size>BACKUP_PHOTO_LIMIT)throw new Error("Photo exceeds the compact size limit.");
+          }catch(e){
+            throw new Error((sourceProject.name||"Project")+" · snag "+serial(sourceSnag.serialNumber||si+1)+" · "+label+" photo: "+e.message+(compact?" Use an original-quality backup if this format is not supported.":""));
+          }
+          const ext=PHOTO_EXT_BY_MIME[backupPhoto.type]||"img";
+          const path="images/project_"+String(pi+1).padStart(3,"0")+"/snag_"+String(si+1).padStart(4,"0")+"_"+label+"."+ext;
+          // Already-compressed photo files gain little from DEFLATE. Store them
+          // directly; compress the JSON metadata separately.
+          zip.file(path,backupPhoto,{compression:"STORE"});
+          targetSnag[field]={__quickopsImageRef:path,mimeType:backupPhoto.type||"application/octet-stream"};
           imageFiles.push(path);
+          imageDetails[path]={mimeType:targetSnag[field].mimeType,bytes:backupPhoto.size};
+          sourcePhotoBytes+=original.size;backupPhotoBytes+=backupPhoto.size;done++;
         }
       }
     }
-    const projectPayload={app:"QuickOps",version:2,exportedAt:new Date().toISOString(),records:projectRecords};
-    const info={app:"QuickOps",backupFormat:"QuickOps ZIP Backup",backupVersion:1,imageMode:compact?"compact-jpeg-1920px":"original-quality",createdAt:new Date().toISOString(),projectCount:projectRecords.length,snagCount:projectRecords.reduce((n,p)=>n+(p.snags||[]).length,0),photoCount:imageFiles.length,images:imageFiles};
-    zip.file("project.json",JSON.stringify(projectPayload));
-    zip.file("backup_info.json",JSON.stringify(info,null,2));
-    toast("Preparing ZIP backup…");
-    const blob=await zip.generateAsync({type:"blob",mimeType:"application/zip",compression:"DEFLATE",compressionOptions:{level:6}});
-    download(blob,`QuickOps_Backup_${today()}.zip`);
-    toast(`ZIP backup ready · ${(blob.size/1024/1024).toFixed(1)} MB · ${imageFiles.length} photos`);
-  }catch(err){console.error("Backup failed",err);alert("Could not create backup: "+err.message)}
+    const exportedAt=new Date().toISOString();
+    const projectPayload={app:"QuickOps",version:2,exportedAt,records:projectRecords};
+    const info={app:"QuickOps",backupFormat:"QuickOps ZIP Backup",backupVersion:2,imageMode:compact?"compact-jpeg-max-200KiB":"original-quality",createdAt:exportedAt,projectCount:projectRecords.length,snagCount:counts.snags,photoCount:imageFiles.length,sourcePhotoBytes,backupPhotoBytes,photoLimitBytes:compact?BACKUP_PHOTO_LIMIT:null,images:imageFiles,imageDetails};
+    zip.file("project.json",JSON.stringify(projectPayload),{compression:"DEFLATE"});
+    zip.file("backup_info.json",JSON.stringify(info,null,2),{compression:"DEFLATE"});
+    progress("Building ZIP archive…");
+    const blob=await zip.generateAsync({type:"blob",mimeType:"application/zip",compression:"STORE",streamFiles:true},
+      meta=>progress("Building ZIP archive · "+Math.round(meta.percent)+"%"));
+    const scopeLabel=scope==="all"?"All_Projects":String(records[0].name||"Project").replace(/[\\/:*?"<>|]/g,"_").slice(0,70);
+    download(blob,"QuickOps_"+scopeLabel+"_"+(compact?"Compact":"Original")+"_Backup_"+today()+".zip");
+    progress("Backup ready · "+formatBackupSize(blob.size)+" · "+imageFiles.length+" photos"+(compact&&sourcePhotoBytes?(" · "+Math.max(0,Math.round((1-backupPhotoBytes/sourcePhotoBytes)*100))+"% smaller photo data"):""));
+    toast("Backup ready · "+formatBackupSize(blob.size));
+  }catch(err){console.error("Backup failed",err);progress("Backup not created. No records or photos have been changed.");alert("Could not create backup: "+err.message)}
+  finally{setBackupBusy(false)}
 }
 function photoSignature(value){
   if(!value)return "none";
@@ -326,7 +569,10 @@ async function decodeIncomingPhoto(value,zip){
   if(value&&typeof value==="object"&&value.__quickopsImageRef){
     const entry=zip?.file(value.__quickopsImageRef);
     if(!entry)throw new Error(`Missing image in ZIP: ${value.__quickopsImageRef}`);
-    return await entry.async("blob");
+    const bytes=await entry.async("uint8array");
+    if(!bytes.length)throw new Error("Empty image in ZIP: "+value.__quickopsImageRef);
+    const mime=typeof value.mimeType==="string"&&value.mimeType.startsWith("image/")?value.mimeType:mimeFromPath(value.__quickopsImageRef);
+    return new Blob([bytes],{type:mime});
   }
   if(typeof value==="string"&&value.startsWith("data:image/"))return await (await fetch(value)).blob();
   if(value instanceof Blob)return value;
@@ -336,7 +582,7 @@ async function prepareIncomingRecords(records,zip){
   if(!Array.isArray(records))throw new Error("Backup project records are missing.");
   const prepared=[];
   for(const raw of records){
-    if(!raw||raw.kind!=="project"||typeof raw.id!=="string"||!Array.isArray(raw.snags))throw new Error("Backup contains an invalid project record.");
+    if(!raw||raw.kind!=="project"||typeof raw.id!=="string"||raw.id===SNAG_UNDO_ID||!Array.isArray(raw.snags))throw new Error("Backup contains an invalid project record.");
     const p={...raw,snags:[]};
     for(const rawSnag of raw.snags){
       if(!rawSnag||typeof rawSnag.id!=="string")throw new Error(`Invalid snag in project ${raw.name||raw.id}.`);
@@ -350,12 +596,13 @@ async function prepareIncomingRecords(records,zip){
   return prepared;
 }
 async function mergeIncomingRecords(incoming){
-  const existing=await projects();
+  const existing=await storedProjects();
   const byId=new Map(existing.map(p=>[p.id,{...p,snags:[...(p.snags||[])]}]));
   let addedProjects=0,addedSnags=0,duplicates=0,conflicts=0;
   for(const source of incoming){
     let target=byId.get(source.id);
     if(!target){target={...source,snags:[]};byId.set(target.id,target);addedProjects++}
+    target.lastSerialNumber=Math.max(Number(target.lastSerialNumber)||0,Number(source.lastSerialNumber)||0);
     const seen=new Map(target.snags.map(s=>[s.id,s]));
     for(const incomingSnag of source.snags||[]){
       const prior=seen.get(incomingSnag.id);
@@ -365,7 +612,7 @@ async function mergeIncomingRecords(incoming){
         if(!prior.closedPhoto&&incomingSnag.closedPhoto)prior.closedPhoto=incomingSnag.closedPhoto;
         duplicates++;continue
       }
-      const copy={...incomingSnag,id:uid(),serialNumber:Math.max(0,...target.snags.map(s=>Number(s.serialNumber)||0))+1};
+      const copy={...incomingSnag,id:uid(),serialNumber:nextSerial(target)};
       target.snags.push(copy);seen.set(copy.id,copy);addedSnags++;conflicts++;
     }
   }
@@ -403,17 +650,31 @@ async function restore(file){
 $("newProjectBtn").onclick=()=>openProjectForm();
 $("projectForm").onsubmit=async e=>{e.preventDefault();const name=$("projectName").value.trim();if(!name)return;
   if(projectEditId){const p=await getProject(projectEditId);if(!p)return;p.name=name;p.location=$("projectPlace").value.trim();await putRecord(p);toast("Project updated.")}
-  else{await putRecord({id:uid(),kind:"project",name,location:$("projectPlace").value.trim(),createdAt:Date.now(),snags:[]});toast("Project created.")}
+  else{await putRecord({id:uid(),kind:"project",name,location:$("projectPlace").value.trim(),createdAt:Date.now(),snags:[]});$("projectSearch").value="";toast("Project created.")}
   projectEditId=null;$("projectForm").reset();modal("projectModal",false);await renderProjects();
 };
-$("backBtn").onclick=renderProjects;
+$("backBtn").onclick=safely(renderProjects);
+$("navProjects").onclick=safely(renderProjects);
+$("navTrash").onclick=safely(renderTrash);
+$("trashBackBtn").onclick=safely(renderProjects);
+$("emptyTrashBtn").onclick=safely(emptyTrash);
+$("snagUndoBtn").onclick=safely(()=>undoLastSnag());
+$("navBackup").onclick=safely(openBackupModal);
+$("projectSearch").addEventListener("input",safely(renderProjects));
 $("addSnagBtn").onclick=()=>openSnagForm();
 $("snagForm").onsubmit=saveSnag;
 $("exportBtn").onclick=exportExcel;
-$("backupBtn").onclick=()=>modal("backupModal");
+$("backupBtn").onclick=()=>openBackupModal().catch(e=>alert("Cannot open backup: "+e.message));
+$("backupScope").onchange=updateBackupEstimate;
 $("downloadBackup").onclick=()=>backup(true);
 $("downloadFullBackup").onclick=()=>backup(false);
-$("restoreFile").onchange=async e=>{const files=[...(e.target.files||[])];for(const file of files)await restore(file);e.target.value=""};
+$("restoreFile").onchange=async e=>{
+  if(backupBusy)return;
+  const files=[...(e.target.files||[])];if(!files.length)return;
+  setBackupBusy(true);$("backupProgress").textContent="Validating and merging backups…";
+  try{for(const file of files)await restore(file)}
+  finally{e.target.value="";setBackupBusy(false);await openBackupModal()}
+};
 $("viewContent").addEventListener("click",()=>{});
 document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>modal(b.dataset.close,false));
 bindPhoto("original");bindPhoto("closed");

@@ -3,29 +3,49 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#111827">
+  <meta name="theme-color" content="#e5edf9">
   <meta name="description" content="QuickOps offline project snagging app">
   <title>QuickOps</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="styles.css?v=10">
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="jszip.browser.js"></script>
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><div class="brandmark">Q</div><div><strong>QuickOps</strong><small>PROJECT SNAGGING</small></div></div>
-  <button class="iconbtn" id="backupBtn" title="Backup / restore" aria-label="Backup and restore">↥</button>
+  <div class="header-glass">
+    <div class="brand"><img class="brandmark" src="icon-192.png" alt=""><div class="brand-text"><strong>QuickOps</strong><small>SNAGGING &amp; INSPECTION MANAGEMENT</small></div></div>
+    <button class="iconbtn header-backup" id="backupBtn" title="Backup / restore" aria-label="Backup and restore"><span aria-hidden="true">↥</span></button>
+  </div>
 </header>
 <main id="app" class="shell">
+  <div id="snagUndoBar" class="snag-undo-bar hidden">
+    <span id="snagUndoText"></span><button class="secondary" id="snagUndoBtn" type="button">Undo last deletion</button>
+  </div>
   <section id="projectsScreen">
+    <div class="overview-stats" aria-label="Active project inspection totals">
+      <div><span>Total snags</span><strong id="overviewTotal">000</strong></div>
+      <div><span>Open</span><strong id="overviewOpen" class="overview-open">000</strong></div>
+      <div><span>Closed</span><strong id="overviewClosed" class="overview-closed">000</strong></div>
+    </div>
     <div class="pagehead">
-      <div><p class="eyebrow">WORKSPACE</p><h1>Projects</h1><p class="muted">Keep every inspection organised.</p></div>
+      <div><h1>Projects</h1></div>
       <button class="primary" id="newProjectBtn">＋ New project</button>
     </div>
+    <label class="project-search"><span class="sr-only">Search projects</span><input id="projectSearch" type="search" placeholder="Search projects" autocomplete="off"></label>
     <div id="projectList" class="project-list"></div>
     <div id="emptyProjects" class="empty hidden"><div class="emptyicon">▤</div><h3>No projects yet</h3><p>Create your first project to start recording snags.</p></div>
     <p class="footnote">Stored on this device · Works offline after the first load</p>
+  </section>
+
+  <section id="trashScreen" class="hidden">
+    <button class="backlink" id="trashBackBtn">← All projects</button>
+    <div class="pagehead"><div><h1>Trash</h1><p class="muted" id="trashCount"></p></div><button class="danger" id="emptyTrashBtn" type="button">Empty Trash</button></div>
+    <p class="trash-note">Deleted projects remain here until restored or permanently deleted. All snags and photographs are retained.</p>
+    <div id="trashList" class="project-list"></div>
+    <div id="emptyTrash" class="empty hidden"><h3>Trash is empty</h3><p>Projects you delete will appear here.</p></div>
   </section>
 
   <section id="detailScreen" class="hidden">
@@ -43,8 +63,22 @@
     <div id="snagList" class="snag-list"></div>
     <div id="emptySnags" class="empty compact hidden"><div class="emptyicon">＋</div><h3>No snags recorded</h3><p>Add your first inspection finding.</p></div>
   </section>
+  <nav class="workspace-nav" aria-label="Workspace">
+    <button id="navProjects" class="nav-btn" type="button" aria-current="page"><span class="nav-symbol" aria-hidden="true">▤</span> Projects</button>
+    <button id="navTrash" class="nav-btn" type="button"><span class="nav-symbol" aria-hidden="true">🗑︎</span> Trash <span id="trashBadge" class="trash-badge hidden"></span></button>
+    <button id="navBackup" class="nav-btn" type="button"><span class="nav-symbol" aria-hidden="true">↥</span> Backup &amp; restore</button>
+  </nav>
 </main>
-<footer class="app-footer">© Bisor Davidson</footer>
+<footer class="app-footer">© Bisor Davidson 2027</footer>
+
+<dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+  <form method="dialog">
+    <div class="confirm-mark" aria-hidden="true">!</div>
+    <h2 id="confirmTitle"></h2>
+    <p id="confirmMessage"></p>
+    <div class="actions confirm-actions"><button value="cancel" class="secondary" autofocus>Cancel</button><button value="confirm" class="danger destructive" id="confirmAction">Delete project</button></div>
+  </form>
+</dialog>
 
 <div class="modal-backdrop hidden" id="projectModal">
   <form class="modal" id="projectForm">
@@ -97,12 +131,19 @@
 
 <div class="modal-backdrop hidden" id="backupModal">
   <div class="modal">
-    <div class="modalhead"><div><p class="eyebrow">YOUR DATA</p><h2>Backup & restore</h2></div><button class="closebtn" data-close="backupModal">×</button></div>
-    <p class="muted">QuickOps stores projects and photos only on this device. Download a backup regularly, especially before changing or resetting your phone.</p>
-    <button class="primary full" id="downloadBackup">Download compact ZIP backup</button>
-    <button class="secondary full" id="downloadFullBackup" style="margin-top:9px">Download original-quality ZIP backup</button>
-    <label class="restorepick">Import & merge backup (ZIP or old JSON)<input type="file" id="restoreFile" accept=".zip,.json,application/zip,application/json" multiple></label>
-    <p class="tiny">Compact ZIP: photos are resized to a maximum 1920 px and JPEG-compressed for smaller backups. Original-quality ZIP: photo files are preserved as stored. Neither export changes photos in QuickOps. Imports merge with existing projects; older JSON backups remain supported.</p>
+    <div class="modalhead"><div><p class="eyebrow">YOUR DATA</p><h2>Backup &amp; restore</h2></div><button class="closebtn" id="closeBackupBtn" data-close="backupModal" aria-label="Close backup">×</button></div>
+    <p class="muted">Back up your local projects before resetting or switching devices.</p>
+    <label class="backup-scope">Select projects to back up<select id="backupScope"><option value="all">All projects (including Trash)</option></select></label>
+    <p class="backup-estimate" id="backupEstimate"></p>
+    <button class="primary full" id="downloadBackup">Download compact ZIP (recommended)</button>
+    <p class="backup-size" id="compactEstimate"></p>
+    <p class="tiny backup-note">All photos included, optimised to JPEG copies: max 1920 px and 200 KiB per photo (204,800 bytes). Original photos in QuickOps remain unchanged. Restoring the compact ZIP restores the smaller copies, not full-resolution originals.</p>
+    <button class="secondary full" id="downloadFullBackup">Download original-quality ZIP</button>
+    <p class="backup-size" id="originalEstimate"></p>
+    <p class="tiny backup-note">Use when exact original photo bytes are required. This can be much larger.</p>
+    <p class="backup-progress" id="backupProgress" role="status" aria-live="polite"></p>
+    <label class="restorepick">Import &amp; merge backup (ZIP or old JSON)<input type="file" id="restoreFile" accept=".zip,.json,application/zip,application/json" multiple></label>
+    <p class="tiny backup-note">All-project backups include Trash. Imports merge without clearing existing records; a project already on this device keeps its active or Trash status. The last deleted snag is recoverable locally until another snag is deleted and is not included in backups. Keep your original backups. Build 10 · Branding &amp; safe deletion</p>
   </div>
 </div>
 
@@ -114,7 +155,7 @@
     <div class="camera-actions"><button type="button" class="secondary" id="flashBtn" disabled>Flash OFF</button><button type="button" class="secondary" id="nativeCameraBtn">Use device camera</button><button type="button" class="primary" id="captureBtn" disabled>Capture photo</button></div>
   </div>
 </div>
-<div id="toast" class="toast hidden" role="status"></div>
-<script src="app.js"></script>
+<div id="toast" class="toast hidden"><span id="toastMessage" role="status" aria-live="polite"></span><button id="toastUndoBtn" class="toast-undo hidden" type="button">Undo</button></div>
+<script src="app.js?v=10"></script>
 </body>
 </html>
