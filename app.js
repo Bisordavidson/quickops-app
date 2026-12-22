@@ -1,3 +1,4 @@
+const UI_ICONS = {"folder":"<svg class=\"ui-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M3 7V5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z\"/></svg>","trash":"<svg class=\"ui-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M3 6h18M8 6V3h8v3M6 6l1 15h10l1-15M10 10v7M14 10v7\"/></svg>","archive":"<svg class=\"ui-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><rect x=\"3\" y=\"3\" width=\"18\" height=\"5\" rx=\"1\"/><path d=\"M5 8v13h14V8M10 12h4\"/></svg>","edit":"<svg class=\"ui-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m15 5 4 4M4 20l5-1 12-12-4-4L5 15l-1 5Z\"/></svg>","restore":"<svg class=\"ui-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M3 10a9 9 0 1 1 1.7 7.2M3 4v6h6M12 7v5l3 2\"/></svg>","right":"<svg class=\"ui-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m9 18 6-6-6-6\"/></svg>","pin":"<svg class=\"ui-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z\"/><circle cx=\"12\" cy=\"10\" r=\"2.5\"/></svg>","check":"<svg class=\"ui-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m5 12 4 4L19 6\"/></svg>","undo":"<svg class=\"ui-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m9 14-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-2\"/></svg>"};
 const DB_NAME = "quickops-local";
 const STORE = "records";
 let db, activeProjectId = null, activeSnagId = null, editMode = false, projectEditId = null;
@@ -6,10 +7,13 @@ const BACKUP_PHOTO_LIMIT = 200 * 1024, BACKUP_MAX_EDGE = 1920;
 let backupProjects = [], backupBusy = false;
 const SNAG_UNDO_ID = "__quickops_last_deleted_snag_v10__";
 let toastTimer, confirmationBusy = false;
+const DEFAULT_FILTERS=Object.freeze({query:"",from:"",to:"",category:"",floor:"",location:"",priority:"",status:"",sort:"serialAsc"});
+let snagFilters={...DEFAULT_FILTERS};
+const FILTER_FIELDS={query:"filterQuery",from:"filterFrom",to:"filterTo",category:"filterCategory",floor:"filterFloor",location:"filterLocation",priority:"filterPriority",status:"filterStatus",sort:"filterSort"};
 let cameraStream = null, cameraTarget = null, torchOn = false, torchAvailable = false;
 
 const $ = id => document.getElementById(id);
-const today = () => new Date().toISOString().slice(0,10);
+const today = () => {const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const uid = () => crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB_NAME,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:"id"});r.onsuccess=()=>{db=r.result;resolve(db)};r.onerror=()=>reject(r.error)})}
@@ -92,7 +96,7 @@ async function renderProjects(){
   filtered.forEach(p=>{
     const snags=p.snags||[],open=snags.filter(s=>statusOf(s)!=="Closed").length,closed=snags.length-open,percent=snags.length?Math.round(closed/snags.length*100):0;
     const card=document.createElement("article");card.className="project-card-wrap";
-    card.innerHTML=`<button type="button" class="project-card-open"><h3>${esc(p.name)}</h3><p>${esc(p.location||"Project location not specified")}</p><div class="card-bottom"><span><b>${snags.length}</b> Total</span><span><b>${open}</b> Open</span><span><b>${closed}</b> Closed</span></div><div class="project-progress"><span class="progress-track" aria-hidden="true"><span class="progress-fill" style="width:${percent}%"></span></span><span>${percent}% closed</span></div></button><div class="project-actions"><button type="button" class="project-edit">Edit project</button><button type="button" class="project-delete">Delete project</button></div>`;
+    card.innerHTML=`<button type="button" class="project-card-open"><h3 class="project-title-line"><span>${esc(p.name)}</span>${UI_ICONS.right}</h3><p class="project-location-line">${UI_ICONS.pin}<span>${esc(p.location||"Project location not specified")}</span></p><div class="card-bottom"><span><b>${snags.length}</b> Total</span><span><b>${open}</b> Open</span><span><b>${closed}</b> Closed</span></div><div class="project-progress"><span class="progress-track" aria-hidden="true"><span class="progress-fill" style="width:${percent}%"></span></span><span>${percent}% closed</span></div></button><div class="project-actions"><button type="button" class="project-edit">${UI_ICONS.edit} Edit project</button><button type="button" class="project-delete">${UI_ICONS.trash} Delete project</button></div>`;
     card.querySelector(".project-card-open").onclick=safely(()=>openProject(p.id));
     card.querySelector(".project-edit").onclick=()=>openProjectForm(p);
     card.querySelector(".project-delete").onclick=safely(()=>deleteProject(p));
@@ -110,7 +114,7 @@ async function renderTrash(){
   for(const p of items){
     const snags=p.snags||[],photoCount=snags.reduce((n,s)=>n+Number(!!s.originalPhoto)+Number(!!s.closedPhoto),0);
     const card=document.createElement("article");card.className="project-card-wrap trash-card";
-    card.innerHTML=`<h3>${esc(p.name)}</h3><p>${snags.length} snags · ${photoCount} photos · Deleted ${esc(new Date(p.deletedAt).toLocaleDateString())}</p><div class="project-actions"><button type="button" class="trash-restore">Restore</button><button type="button" class="trash-permanent">Delete permanently</button></div>`;
+    card.innerHTML=`<h3>${esc(p.name)}</h3><p>${snags.length} snags · ${photoCount} photos · Deleted ${esc(new Date(p.deletedAt).toLocaleDateString())}</p><div class="project-actions"><button type="button" class="trash-restore">${UI_ICONS.restore} Restore</button><button type="button" class="trash-permanent">${UI_ICONS.trash} Delete permanently</button></div>`;
     card.querySelector(".trash-restore").onclick=safely(()=>restoreProject(p.id));
     card.querySelector(".trash-permanent").onclick=safely(()=>permanentDeleteProject(p));
     list.appendChild(card);
@@ -207,25 +211,94 @@ async function undoLastSnag(expectedToken=null){
   await refreshCurrentScreen();
   toast(result==="restored"?"Snag restored.":result==="trash"?"Restore its project from Trash first.":"No matching snag deletion to undo.");
 }
+function fieldKey(value){const clean=String(value??"").trim().toLocaleLowerCase();return clean?"v:"+clean:"blank"}
+function optionValues(snags,key){
+  const values=new Map();
+  for(const snag of snags){const raw=String(snag[key]??"").trim(),value=fieldKey(raw);if(!values.has(value))values.set(value,raw||"Not specified")}
+  return [...values.entries()].sort((a,b)=>a[1].localeCompare(b[1],undefined,{numeric:true,sensitivity:"base"}));
+}
+function fillFilterOptions(id,snags,key,allLabel){
+  const el=$(id),prev=el.value||"",values=optionValues(snags,key);
+  const opts=[new Option(allLabel,""),...values.map(([value,label])=>new Option(label,value))];
+  if(prev&&!values.some(([v])=>v===prev))opts.push(new Option(prev==="blank"?"Not specified":prev.slice(2),prev));
+  el.replaceChildren(...opts);el.value=prev;
+}
+function setFilterPanel(open){
+  $("filterPanel").classList.toggle("hidden",!open);$("filterToggle").setAttribute("aria-expanded",String(open));
+}
+function clearFilters(){
+  snagFilters={...DEFAULT_FILTERS};
+  for(const [key,id] of Object.entries(FILTER_FIELDS))$(id).value=snagFilters[key];
+  hide("filterError");
+}
+function readFilterDraft(){
+  return Object.fromEntries(Object.entries(FILTER_FIELDS).map(([key,id])=>[key,$(id).value.trim()]));
+}
+function filterSnags(snags,filters){
+  const terms=filters.query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const rows=snags.filter(s=>{
+    const day=String(s.date??"").slice(0,10);
+    if(filters.from&&(!day||day<filters.from))return false;
+    if(filters.to&&(!day||day>filters.to))return false;
+    if(filters.category&&normalizedCategory(s.trade)!==filters.category)return false;
+    if(filters.floor&&fieldKey(s.floor)!==filters.floor)return false;
+    if(filters.location&&fieldKey(s.assetLocation)!==filters.location)return false;
+    if(filters.priority&&normalizedPriority(s.priority)!==filters.priority)return false;
+    if(filters.status&&statusOf(s)!==filters.status)return false;
+    const haystack=[serial(s.serialNumber),s.serialNumber,s.assetDetails,s.description,s.proposedAction,s.trade,s.floor,s.assetLocation,day,s.priority,statusOf(s)].map(v=>String(v??"")).join(" ").toLocaleLowerCase();
+    return terms.every(term=>haystack.includes(term));
+  });
+  const number=(a,b)=>(Number(a.serialNumber)||0)-(Number(b.serialNumber)||0);
+  const date=(a,b)=>String(a.date||"").localeCompare(String(b.date||""));
+  return rows.sort((a,b)=>filters.sort==="serialDesc"?number(b,a):filters.sort==="dateDesc"?(date(b,a)||number(a,b)):filters.sort==="dateAsc"?(date(a,b)||number(a,b)):number(a,b));
+}
+function activeFilterCount(filters){return Object.keys(DEFAULT_FILTERS).filter(key=>key!=="sort"&&!!filters[key]).length}
+async function applySnagFilters(event){
+  event.preventDefault();
+  const draft=readFilterDraft();
+  if(draft.from&&draft.to&&draft.from>draft.to){$("filterError").textContent="From date must be on or before To date.";show("filterError");return}
+  snagFilters=draft;hide("filterError");setFilterPanel(false);await renderSnags();
+}
 async function openProject(id){
   const p=await getProject(id);if(!p)return;activeProjectId=id;
+  clearFilters();setFilterPanel(false);
   hide("trashScreen");hide("projectsScreen");show("detailScreen");setNav("projects");
   $("projectTitle").textContent=p.name;$("projectLocation").textContent=p.location;
   await renderSnags();await renderRecoveryBar();
 }
 async function renderSnags(){
-  const p=await getProject(activeProjectId);if(!p)return;
-  const snags=[...p.snags].sort((a,b)=>a.serialNumber-b.serialNumber);
-  $("totalCount").textContent=snags.length;
-  $("openCount").textContent=snags.filter(s=>statusOf(s)!=="Closed").length;
-  $("closedCount").textContent=snags.filter(s=>statusOf(s)==="Closed").length;
+  const projectId=activeProjectId,p=await getProject(projectId);if(!p||activeProjectId!==projectId)return;
+  const all=p.snags||[],snags=filterSnags(all,snagFilters),num=activeFilterCount(snagFilters),changedSort=snagFilters.sort!=="serialAsc";
+  $("totalCount").textContent=serial(all.length);
+  $("openCount").textContent=serial(all.filter(s=>statusOf(s)!=="Closed").length);
+  $("closedCount").textContent=serial(all.filter(s=>statusOf(s)==="Closed").length);
+  fillFilterOptions("filterFloor",all,"floor","All floors");fillFilterOptions("filterLocation",all,"assetLocation","All locations");
+  $("filterBadge").textContent=num;$("filterBadge").classList.toggle("hidden",!num);
+  $("filterResultCount").textContent=num?snags.length+" of "+all.length+" snags":all.length+" snag"+(all.length===1?"":"s");
+  $("activeFilters").classList.toggle("hidden",!num&&!changedSort);
+  $("activeFiltersText").textContent=(num?num+" active filter"+(num===1?"":"s"):(changedSort?"Custom sort":""))+(num&&changedSort?" · Custom sort":"")+" · Excel exports the full project";
   $("emptySnags").classList.toggle("hidden",snags.length>0);
+  $("emptySnagTitle").textContent=all.length?"No matching snags":"No snags recorded";
+  $("emptySnagMessage").textContent=all.length?"Change or clear your filters to see more results.":"Add your first inspection finding.";
   const list=$("snagList");list.innerHTML="";
   snags.forEach(s=>{
-    const b=document.createElement("button");b.className="snag-row";
-    b.innerHTML=`<span class="snag-num">${serial(s.serialNumber)}</span><span class="snag-main"><strong>${esc(s.assetDetails||"Asset not specified")}</strong><small>${esc(s.description)} · ${esc(s.trade)}</small></span><span class="pill ${priorityClass(s.priority)}">${esc(s.priority)}</span><span class="pill ${statusOf(s)==="Closed"?"closed":""}">${esc(statusOf(s))}</span>`;
-    b.onclick=()=>viewSnag(s.id);list.appendChild(b);
+    const b=document.createElement("button");b.className="snag-row";b.type="button";
+    const summary=[normalizedCategory(s.trade),s.floor?"Floor "+s.floor:"",s.assetLocation,s.date].filter(Boolean).join(" · ");
+    const status=statusOf(s);
+    b.innerHTML=`<span class="snag-num">${serial(s.serialNumber)}</span><span class="snag-main"><strong>${esc(s.description||s.assetDetails||"Snag")}</strong>${s.assetDetails&&s.description?`<small class="asset-name">${esc(s.assetDetails)}</small>`:""}<small>${esc(summary)}</small></span><span class="snag-badges"><span class="pill ${priorityClass(normalizedPriority(s.priority))}">${esc(normalizedPriority(s.priority))}</span><span class="pill ${status==="Closed"?"closed":"open"}">${esc(status)}</span></span>${UI_ICONS.right}`;
+    b.onclick=safely(()=>viewSnag(s.id));list.appendChild(b);
   });
+}
+function rememberedFields(project){
+  if(!project)return {floor:"",assetLocation:""};
+  if(project.lastEntry&&typeof project.lastEntry.floor==="string"&&typeof project.lastEntry.assetLocation==="string")return project.lastEntry;
+  // Existing/older backups have no remembered metadata. Use highest serial as the initial last entry.
+  const previous=(project.snags||[]).reduce((best,s)=>!best||Number(s.serialNumber)>=Number(best.serialNumber)?s:best,null);
+  return {floor:String(previous?.floor??""),assetLocation:String(previous?.assetLocation??"")};
+}
+function fillEntrySuggestions(id,project,key){
+  const values=optionValues(project?.snags||[],key).filter(([v])=>v!=="blank");
+  $(id).replaceChildren(...values.map(([,label])=>new Option(label,label)));
 }
 function nextSerial(p){return Math.max(0,Number(p.lastSerialNumber)||0,...p.snags.map(s=>Number(s.serialNumber)||0))+1}
 function resetPhotoPreview(which){const input=$(which+"Photo"),preview=$(which+"Preview");input.value="";preview.src="";hide(which+"Preview");if(which==="original")originalBlob=null;else closedBlob=null}
@@ -329,11 +402,14 @@ async function openSnagForm(snag=null){
   $("serialNo").value=snag?serial(snag.serialNumber):serial(nextSerial(currentProject||{snags:[]}));
   $("snagDate").value=snag?.date||today();
   $("assetDetails").value=snag?.assetDetails||"";
-  $("assetLocation").value=snag?.assetLocation||"";
-  $("floor").value=snag?.floor||"";
+  const remembered=rememberedFields(currentProject);
+  $("assetLocation").value=snag?String(snag.assetLocation??""):remembered.assetLocation;
+  $("floor").value=snag?String(snag.floor??""):remembered.floor;
+  fillEntrySuggestions("floorSuggestions",currentProject,"floor");
+  fillEntrySuggestions("locationSuggestions",currentProject,"assetLocation");
+  $("rememberedEntry").classList.toggle("hidden",!!snag||!(remembered.floor||remembered.assetLocation));
   $("snagDescription").value=snag?.description||"";
   $("proposedAction").value=snag?.proposedAction||"";
-  const tradeOptions=[...$("trade").options].map(o=>o.value);
   $("trade").value=snag?normalizedCategory(snag.trade):"HVAC";$("priority").value=normalizedPriority(snag?.priority);
   for(const which of ["original","closed"]){
     const blob=which==="original"?originalBlob:closedBlob, img=$(which+"Preview");
@@ -346,8 +422,9 @@ async function saveSnag(e){
   e.preventDefault();const p=await getProject(activeProjectId);if(!p)return;
   const desc=$("snagDescription").value.trim();if(!desc){toast("Please enter a snag description.");return}
   const old=editMode?p.snags.find(s=>s.id===activeSnagId):null;
+  if(editMode&&!old){toast("This snag is no longer available.");return}
   const snag={id:old?.id||uid(),serialNumber:old?.serialNumber||nextSerial(p),date:$("snagDate").value||today(),assetDetails:$("assetDetails").value.trim(),assetLocation:$("assetLocation").value.trim(),floor:$("floor").value.trim(),description:desc,proposedAction:$("proposedAction").value.trim(),trade:normalizedCategory($("trade").value),priority:normalizedPriority($("priority").value),status:old?.status||"Open",originalPhoto:originalBlob||old?.originalPhoto||null,closedPhoto:closedBlob||old?.closedPhoto||null,closedDate:old?.closedDate||null};
-  if(old){p.snags=p.snags.map(s=>s.id===old.id?snag:s)}else p.snags.push(snag);
+  if(old){p.snags=p.snags.map(s=>s.id===old.id?snag:s)}else{p.snags.push(snag);p.lastEntry={floor:snag.floor,assetLocation:snag.assetLocation};}
   p.lastSerialNumber=Math.max(Number(p.lastSerialNumber)||0,Number(snag.serialNumber)||0);
   await putRecord(p);modal("snagModal",false);await renderSnags();toast("Snag saved on this device.");
 }
@@ -661,7 +738,11 @@ $("emptyTrashBtn").onclick=safely(emptyTrash);
 $("snagUndoBtn").onclick=safely(()=>undoLastSnag());
 $("navBackup").onclick=safely(openBackupModal);
 $("projectSearch").addEventListener("input",safely(renderProjects));
-$("addSnagBtn").onclick=()=>openSnagForm();
+$("addSnagBtn").onclick=safely(()=>openSnagForm());
+$("filterToggle").onclick=()=>setFilterPanel($("filterPanel").classList.contains("hidden"));
+$("filterPanel").onsubmit=e=>{e.preventDefault();return safely(applySnagFilters)(e)};
+$("filterReset").onclick=safely(async()=>{clearFilters();await renderSnags()});
+$("clearActiveFilters").onclick=safely(async()=>{clearFilters();await renderSnags()});
 $("snagForm").onsubmit=saveSnag;
 $("exportBtn").onclick=exportExcel;
 $("backupBtn").onclick=()=>openBackupModal().catch(e=>alert("Cannot open backup: "+e.message));

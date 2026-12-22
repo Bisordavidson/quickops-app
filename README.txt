@@ -1,19 +1,52 @@
-QUICKOPS PWA – BUILD 10
-BRANDING, PROJECT TRASH & SAFE DELETION
+QUICKOPS PWA – BUILD 11
+PROFESSIONAL INTERFACE, SNAG SEARCH & REMEMBERED LOCATION
 © Bisor Davidson 2027
 
 APPROVED CHANGES
 
-• New monochrome Liquid Glass Q logo with green tick, using the approved
-  artwork; new browser, PWA and iPhone Home Screen icons.
-• Liquid Glass header only, with the exact brand capitalization QuickOps,
-  Helvetica Bold (Arial fallback if Helvetica is unavailable).
-• Flat, minimalist interface below the header. Existing project cards,
-  snag forms, priorities, categories and workflow retained. Main screen
-  uses real active-project counts, project search and closed-snag progress.
-• Manrope regular/bold for the interface, Space Grotesk for serial numbers
-  and dashboard counts; these fonts are bundled locally for offline use.
-• Updated footer: © Bisor Davidson 2027.
+• Flat matte white header and a simplified navy/monochrome Q building logo
+  with green check. No liquid glass, gradients, or frosted-glass effects.
+• Consistent, locally bundled Inter variable font for the wordmark, titles,
+  labels, entries, serial numbers and counts. Tabular numbers and a unified
+  set of lightweight vector outline icons throughout.
+• Flat project cards with real active-project counts, project search and
+  closed-snag progress; copyright remains © Bisor Davidson 2027.
+• The existing project, snag, original/closed photo, edit and close-out
+  workflows and report export format are retained.
+
+SEARCH & FILTERS
+
+1. Open an active project. The Search & filters panel starts collapsed,
+   so the register is visible immediately.
+2. Tap Search & filters to reveal the search fields. Search by serial
+   number (including 001 format), asset, description, proposed action,
+   category, date, floor, location, priority or status. Multiple words
+   match the same snag regardless of case.
+3. Set any combination of date range (inclusive), category, floor, asset
+   location, priority and status. The floor/location lists reflect
+   real entries in the project, including missing values where applicable.
+4. Choose serial ascending/descending or date newest/oldest. Apply filters
+   to show matching rows and collapse the panel; the filter count and
+   result count remain visible. Reset or Clear removes all filters and
+   restores default sorting. A reversed date range shows a validation
+   message. Reopening a project starts with an unfiltered register.
+5. Top-level statistics always show the full active project's counts.
+   Export Excel still exports the entire project, not just filtered results;
+   the active-filter summary states this to avoid accidental partial reports.
+
+REMEMBERED FLOOR AND ASSET LOCATION
+
+• When you successfully save a new snag, that project's floor and asset
+  location are saved as its last entry and auto-filled the next time you add
+  a snag to the same project. Inputs remain editable and accept new values.
+  Suggestions are populated from previous entries, where supported.
+• Saving a blank value remembers that blank; canceling a new snag or editing
+  an existing older snag does not change the defaults for future new snags.
+  Other projects keep independent values.
+• Existing projects/older backups without remembered metadata initialise
+  from the snag with the highest serial number, if any. The saved defaults
+  persist across reloads and are included in project ZIP backup metadata.
+  Merging into a project already on the device retains its local defaults.
 
 PROJECT RECOVERY
 
@@ -58,14 +91,14 @@ BACKUP AND RESTORE — COMPACT BACKUP FIX RETAINED
   including a trashed project. Trash data occupies local storage and can
   increase the all-project backup size until permanently deleted.
 • ZIP format stays version 2: project.json, images/, backup_info.json.
-  The project record now has an optional deletedAt field and serial
-  watermark. Older JSON/ZIP backups remain importable in Build 10.
+  The project record has optional deletedAt, lastSerialNumber and lastEntry
+  metadata. Older JSON/ZIP backups remain importable in Build 11.
 • Import merges projects and snags. Existing project active/Trash state
   stays unchanged; new incoming projects retain the state in the backup.
   Duplicate matching snags are skipped and missing photos can be filled.
   Conflicting snag IDs with changed details are preserved as new snags
   with new IDs/serial numbers. Older QuickOps builds do not understand
-  the Trash feature; use Build 10 or later to restore Build 10 backups.
+  the Trash feature; use Build 11 to restore Build 11 backups and retain remembered values.
 • JSZip is bundled locally. Initial ExcelJS loading still uses its existing
   CDN and may require an internet connection. Some image formats (such as
   HEIC without a browser decoder) cannot be converted to compact JPEG; use
@@ -80,16 +113,16 @@ UPGRADE THE EXISTING GITHUB PAGES APP (RECOMMENDED)
 2. Extract this ZIP and open the QuickOps_Updated folder.
 3. Upload ALL contents of that folder to the ROOT of the same QuickOps
    GitHub repository, replacing the existing files. Include all PNG icons,
-   TTF fonts, font licenses, HTML, CSS, JS, service worker and manifest.
+   SVG icons, the Inter WOFF2 font, font license, HTML, CSS, JS, service worker and manifest.
    Do not upload the enclosing directory as a new website.
 4. Commit the changes; wait for GitHub Pages to finish deploying.
 5. Continue using the SAME published HTTPS address. IndexedDB database
-   name, store name and schema version have not changed, so Build 10 uses
+   name, store name and schema version have not changed, so Build 11 uses
    the existing data at that origin. Browser/device storage remains local.
 6. Open or refresh the existing app. If the old interface persists, close
    and reopen QuickOps and refresh again; the service worker cache has
-   been bumped to v10. DO NOT clear website data.
-7. Open Backup & restore and look for “Build 10 · Branding & safe deletion”.
+   been bumped to v11. DO NOT clear website data.
+7. Open Backup & restore and look for “Build 11 · Professional UI & snag filters”.
    Try the new features using a small disposable TEST project first.
 8. For a new iPhone installation: Safari > Share > Add to Home Screen.
    Existing installed icon updates may be controlled by iOS caching; the
@@ -104,27 +137,31 @@ is separate from your live Github Pages app. To test your prior data,
 import a copy of your backup; do not delete the live records.
 
 VALIDATION
-Build 10 passed automated JavaScript tests using a simulated IndexedDB
-transaction store and UI controls, real JSZip and native image encoding:
-- Project deletion cancellation/acceptance, active totals, Undo, Restore,
-  permanent deletion, Empty Trash cancellation/acceptance.
-- Single-level snag Undo, recovery of photo Blob and serial reservation.
+Build 11 passed automated JavaScript tests using simulated UI controls and
+an IndexedDB transaction store, real JSZip and native image encoding:
+- Search panel initially collapsed, open/close on toggle and Apply;
+  serial, date range, category, floor, asset location, priority and
+  status combined filtering; text search, case-insensitive locations,
+  missing location, invalid date range, reset, clear, sort, and counts.
+- Remembered floor/location across new saves, edit/cancel isolation,
+  project isolation, blank values, older record fallback and ZIP metadata.
+- Project deletion confirmation cancellation/acceptance, project Undo,
+  Trash restore, permanent deletion, Empty Trash, active totals.
+- Single-level snag Undo, photograph Blob preservation and serial reservation.
 - Actual compact and original-quality backup creation (three images),
   200 KiB limit, exact source bytes in original mode, import and merge
-  preserving Trash status, and restoring trashed projects.
-- JavaScript syntax and HTML/manifest/cache asset references checked.
-A full browser executable was unavailable in the verification environment;
-these are code-level tests, not an end-to-end iPhone/Safari/Windows browser
-certification. The existing ExcelJS export and native camera routines
-were retained but were not exercised on real devices in this build.
-Before relying on Build 10, test the published version with a disposable
-project and confirm photo picker, report export and backup/restore on iPhone.
+  preserving Trash status and restoring projects.
+- JavaScript syntax, HTML IDs, form/SVG/font/manifest/service-worker
+  resource references checked.
+A full browser executable was unavailable; these are code-level tests, not
+real-device iPhone/Safari/Windows browser certification. Native camera and
+ExcelJS export were retained but not exercised on a device in this build.
+Test the deployed app on a small disposable project before relying on it.
 
 THIRD-PARTY CODE & FONTS
 JSZIP-LICENSES.txt — JSZip and bundled dependencies.
-MANROPE-OFL.txt — Manrope, SIL Open Font License.
-SPACE-GROTESK-OFL.txt — Space Grotesk, SIL Open Font License.
-Helvetica is not redistributed; the device's installed Helvetica is used
-when available, with Arial and generic sans-serif fallbacks.
+INTER-OFL.txt — Inter Variable, SIL Open Font License, bundled locally.
+No externally loaded font or icon library is needed. If the local font
+fails to load, the app falls back to Arial or the system sans-serif.
 
 © Bisor Davidson 2027

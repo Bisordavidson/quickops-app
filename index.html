@@ -3,26 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#e5edf9">
+  <meta name="theme-color" content="#ffffff">
   <meta name="description" content="QuickOps offline project snagging app">
   <title>QuickOps</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=11">
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <script src="jszip.browser.js"></script>
 </head>
 <body>
 <header class="topbar">
-  <div class="header-glass">
-    <div class="brand"><img class="brandmark" src="icon-192.png" alt=""><div class="brand-text"><strong>QuickOps</strong><small>SNAGGING &amp; INSPECTION MANAGEMENT</small></div></div>
-    <button class="iconbtn header-backup" id="backupBtn" title="Backup / restore" aria-label="Backup and restore"><span aria-hidden="true">↥</span></button>
+  <div class="header-flat">
+    <div class="brand"><img class="brandmark" src="icon.svg" alt=""><div class="brand-text"><strong>QuickOps</strong><small>SNAGGING &amp; INSPECTION MANAGEMENT</small></div></div>
+    <button class="iconbtn header-backup" id="backupBtn" title="Backup / restore" aria-label="Backup and restore"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v13h14V8M10 12h4"/></svg></button>
   </div>
 </header>
 <main id="app" class="shell">
   <div id="snagUndoBar" class="snag-undo-bar hidden">
-    <span id="snagUndoText"></span><button class="secondary" id="snagUndoBtn" type="button">Undo last deletion</button>
+    <span id="snagUndoText"></span><button class="secondary" id="snagUndoBtn" type="button"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 14-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-2"/></svg> Undo last deletion</button>
   </div>
   <section id="projectsScreen">
     <div class="overview-stats" aria-label="Active project inspection totals">
@@ -32,48 +32,68 @@
     </div>
     <div class="pagehead">
       <div><h1>Projects</h1></div>
-      <button class="primary" id="newProjectBtn">＋ New project</button>
+      <button class="primary" id="newProjectBtn"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg> New project</button>
     </div>
     <label class="project-search"><span class="sr-only">Search projects</span><input id="projectSearch" type="search" placeholder="Search projects" autocomplete="off"></label>
     <div id="projectList" class="project-list"></div>
-    <div id="emptyProjects" class="empty hidden"><div class="emptyicon">▤</div><h3>No projects yet</h3><p>Create your first project to start recording snags.</p></div>
+    <div id="emptyProjects" class="empty hidden"><div class="emptyicon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7V5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></div><h3>No projects yet</h3><p>Create your first project to start recording snags.</p></div>
     <p class="footnote">Stored on this device · Works offline after the first load</p>
   </section>
 
   <section id="trashScreen" class="hidden">
-    <button class="backlink" id="trashBackBtn">← All projects</button>
-    <div class="pagehead"><div><h1>Trash</h1><p class="muted" id="trashCount"></p></div><button class="danger" id="emptyTrashBtn" type="button">Empty Trash</button></div>
+    <button class="backlink" id="trashBackBtn"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 19-7-7 7-7M5 12h14"/></svg> All projects</button>
+    <div class="pagehead"><div><h1>Trash</h1><p class="muted" id="trashCount"></p></div><button class="danger" id="emptyTrashBtn" type="button"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M8 6V3h8v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg> Empty Trash</button></div>
     <p class="trash-note">Deleted projects remain here until restored or permanently deleted. All snags and photographs are retained.</p>
     <div id="trashList" class="project-list"></div>
     <div id="emptyTrash" class="empty hidden"><h3>Trash is empty</h3><p>Projects you delete will appear here.</p></div>
   </section>
 
   <section id="detailScreen" class="hidden">
-    <button class="backlink" id="backBtn">← All projects</button>
+    <button class="backlink" id="backBtn"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 19-7-7 7-7M5 12h14"/></svg> All projects</button>
     <div class="pagehead detailhead">
       <div><p class="eyebrow">PROJECT</p><h1 id="projectTitle"></h1><p class="muted" id="projectLocation"></p></div>
-      <button class="primary" id="addSnagBtn">＋ Add snag</button>
     </div>
     <div class="stats">
-      <div><strong id="totalCount">0</strong><span>Total</span></div>
-      <div><strong id="openCount">0</strong><span>Open</span></div>
-      <div><strong id="closedCount">0</strong><span>Closed</span></div>
+      <div><span>Total</span><strong id="totalCount">000</strong></div>
+      <div><span>Open</span><strong id="openCount" class="overview-open">000</strong></div>
+      <div><span>Closed</span><strong id="closedCount" class="overview-closed">000</strong></div>
     </div>
-    <div class="listhead"><h2>Snag register</h2><button class="secondary" id="exportBtn">⇩ Export Excel</button></div>
+    <div class="listhead"><h2>Snag register</h2></div>
+    <div class="register-actions">
+      <button class="primary" id="addSnagBtn" type="button"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg> Add snag</button>
+      <button class="secondary filter-toggle" id="filterToggle" type="button" aria-expanded="false" aria-controls="filterPanel"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg> <span>Search &amp; filters</span><span id="filterBadge" class="filter-badge hidden"></span><svg class="ui-icon chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></button>
+    </div>
+    <form id="filterPanel" class="filter-panel hidden" aria-label="Snag search and filters">
+      <label class="filter-query"><span>Search</span><input type="search" id="filterQuery" placeholder="Serial, asset or description" autocomplete="off"></label>
+      <div class="filter-grid">
+        <label>From date<input type="date" id="filterFrom" aria-label="From date"></label>
+        <label>To date<input type="date" id="filterTo" aria-label="To date"></label>
+        <label>Category<select id="filterCategory"><option value="">All categories</option><option>HVAC</option><option>ELECTRICAL</option><option>PLUMBING</option><option>CIVIL</option><option>MECHANICAL</option><option>FLS</option><option>CBES</option><option>OTHERS</option><option>SPECIALIST</option><option>FACADE</option></select></label>
+        <label>Floor<select id="filterFloor"><option value="">All floors</option></select></label>
+        <label>Asset location<select id="filterLocation"><option value="">All locations</option></select></label>
+        <label>Priority<select id="filterPriority"><option value="">All priorities</option><option>Low</option><option>Medium</option><option>High</option></select></label>
+        <label>Status<select id="filterStatus"><option value="">All statuses</option><option>Open</option><option>Closed</option></select></label>
+        <label>Sort by<select id="filterSort"><option value="serialAsc">Serial: low to high</option><option value="serialDesc">Serial: high to low</option><option value="dateDesc">Date: newest first</option><option value="dateAsc">Date: oldest first</option></select></label>
+      </div>
+      <p id="filterError" class="form-error hidden" role="alert"></p>
+      <div class="filter-actions"><button type="button" class="secondary" id="filterReset">Reset</button><button type="submit" class="primary">Apply filters</button></div>
+    </form>
+    <div class="register-export"><button class="secondary" id="exportBtn" type="button" title="Export the full project register"><svg class="ui-icon chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>LOAD Export Excel</button><span id="filterResultCount" class="filter-count" aria-live="polite"></span></div>
+    <div class="active-filters hidden" id="activeFilters"><span id="activeFiltersText"></span><button id="clearActiveFilters" type="button" class="text-button">Clear</button></div>
     <div id="snagList" class="snag-list"></div>
-    <div id="emptySnags" class="empty compact hidden"><div class="emptyicon">＋</div><h3>No snags recorded</h3><p>Add your first inspection finding.</p></div>
+    <div id="emptySnags" class="empty compact hidden"><div class="emptyicon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></div><h3 id="emptySnagTitle">No snags recorded</h3><p id="emptySnagMessage">Add your first inspection finding.</p></div>
   </section>
   <nav class="workspace-nav" aria-label="Workspace">
-    <button id="navProjects" class="nav-btn" type="button" aria-current="page"><span class="nav-symbol" aria-hidden="true">▤</span> Projects</button>
-    <button id="navTrash" class="nav-btn" type="button"><span class="nav-symbol" aria-hidden="true">🗑︎</span> Trash <span id="trashBadge" class="trash-badge hidden"></span></button>
-    <button id="navBackup" class="nav-btn" type="button"><span class="nav-symbol" aria-hidden="true">↥</span> Backup &amp; restore</button>
+    <button id="navProjects" class="nav-btn" type="button" aria-current="page"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7V5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg> Projects</button>
+    <button id="navTrash" class="nav-btn" type="button"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M8 6V3h8v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg> Trash <span id="trashBadge" class="trash-badge hidden"></span></button>
+    <button id="navBackup" class="nav-btn" type="button"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v13h14V8M10 12h4"/></svg> Backup &amp; restore</button>
   </nav>
 </main>
 <footer class="app-footer">© Bisor Davidson 2027</footer>
 
 <dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
   <form method="dialog">
-    <div class="confirm-mark" aria-hidden="true">!</div>
+    <div class="confirm-mark" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 17h.01"/></svg></div>
     <h2 id="confirmTitle"></h2>
     <p id="confirmMessage"></p>
     <div class="actions confirm-actions"><button value="cancel" class="secondary" autofocus>Cancel</button><button value="confirm" class="danger destructive" id="confirmAction">Delete project</button></div>
@@ -82,7 +102,7 @@
 
 <div class="modal-backdrop hidden" id="projectModal">
   <form class="modal" id="projectForm">
-    <div class="modalhead"><div><p class="eyebrow">PROJECT DETAILS</p><h2 id="projectModalTitle">Create project</h2></div><button type="button" class="closebtn" data-close="projectModal">×</button></div>
+    <div class="modalhead"><div><p class="eyebrow">PROJECT DETAILS</p><h2 id="projectModalTitle">Create project</h2></div><button type="button" class="closebtn" data-close="projectModal" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <label>Project name<input id="projectName" required maxlength="100" placeholder="e.g. Madina Tower – Handover"></label>
     <label>Location <span class="optional">Optional</span><input id="projectPlace" maxlength="120" placeholder="e.g. O Cluster, JLT"></label>
     <div class="actions"><button type="button" class="secondary" data-close="projectModal">Cancel</button><button class="primary" id="saveProjectBtn" type="submit">Create project</button></div>
@@ -91,13 +111,14 @@
 
 <div class="modal-backdrop hidden" id="snagModal">
   <form class="modal wide" id="snagForm">
-    <div class="modalhead"><div><p class="eyebrow" id="snagEyebrow">NEW INSPECTION ITEM</p><h2 id="snagModalTitle">Add snag</h2></div><button type="button" class="closebtn" data-close="snagModal">×</button></div>
+    <div class="modalhead"><div><p class="eyebrow" id="snagEyebrow">NEW INSPECTION ITEM</p><h2 id="snagModalTitle">Add snag</h2></div><button type="button" class="closebtn" data-close="snagModal" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <div class="formgrid">
       <label>Serial number<input id="serialNo" readonly></label>
       <label>Date<input id="snagDate" type="date" required></label>
+      <label>Floor<input id="floor" list="floorSuggestions" maxlength="60" placeholder="e.g. 05 / Roof / B2" autocomplete="off"><datalist id="floorSuggestions"></datalist></label>
+      <label>Asset location<input id="assetLocation" list="locationSuggestions" maxlength="160" placeholder="e.g. Main lobby / Plant room" autocomplete="off"><datalist id="locationSuggestions"></datalist></label>
+      <p id="rememberedEntry" class="span2 remembered-entry hidden">Previous floor and asset location remembered. Edit either field if needed.</p>
       <label class="span2">Asset details<input id="assetDetails" maxlength="180" placeholder="e.g. AHU-01 / FCU-05"></label>
-      <label>Asset location<input id="assetLocation" maxlength="160" placeholder="e.g. Main lobby / Plant room"></label>
-      <label>Floor<input id="floor" maxlength="60" placeholder="e.g. 05 / Roof / B2"></label>
       <label class="span2">Snag description<textarea id="snagDescription" rows="3" required placeholder="Describe the defect or incomplete work..."></textarea></label>
       <label class="span2">Proposed action<textarea id="proposedAction" rows="2" placeholder="Describe the recommended rectification..."></textarea></label>
       <label>Category<select id="trade">
@@ -106,13 +127,13 @@
       <label>Priority<select id="priority"><option>Low</option><option selected>Medium</option><option>High</option></select></label>
       <div class="photo-field">
         <div class="photo-title">Original picture <span>Required for best records</span></div>
-        <div class="photo-controls"><button type="button" class="photo-pick" data-open-camera="original"><span class="camera">⌖</span><span class="photo-copy"><b>Open camera</b><small>Take a new photo · Flash control where supported</small></span></button><label class="photo-pick choose-photo"><input id="originalPhoto" type="file" accept="image/*"><span class="camera">＋</span><span class="photo-copy"><b>Choose photo</b><small>Choose from Photos or Files</small></span></label></div>
+        <div class="photo-controls"><button type="button" class="photo-pick" data-open-camera="original"><span class="camera"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h4l2-3h4l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg></span><span class="photo-copy"><b>Open camera</b><small>Take a new photo · Flash control where supported</small></span></button><label class="photo-pick choose-photo"><input id="originalPhoto" type="file" accept="image/*"><span class="camera"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span><span class="photo-copy"><b>Choose photo</b><small>Choose from Photos or Files</small></span></label></div>
         <input id="originalCameraPhoto" class="hidden" type="file" accept="image/*" capture="environment">
         <img id="originalPreview" class="preview hidden" alt="Original snag photo preview">
       </div>
       <div class="photo-field">
         <div class="photo-title">Closed picture <span>Added when rectified</span></div>
-        <div class="photo-controls"><button type="button" class="photo-pick" data-open-camera="closed"><span class="camera">⌖</span><span class="photo-copy"><b>Open camera</b><small>Take a new photo · Flash control where supported</small></span></button><label class="photo-pick choose-photo"><input id="closedPhoto" type="file" accept="image/*"><span class="camera">＋</span><span class="photo-copy"><b>Choose photo</b><small>Choose from Photos or Files</small></span></label></div>
+        <div class="photo-controls"><button type="button" class="photo-pick" data-open-camera="closed"><span class="camera"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h4l2-3h4l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg></span><span class="photo-copy"><b>Open camera</b><small>Take a new photo · Flash control where supported</small></span></button><label class="photo-pick choose-photo"><input id="closedPhoto" type="file" accept="image/*"><span class="camera"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span><span class="photo-copy"><b>Choose photo</b><small>Choose from Photos or Files</small></span></label></div>
         <input id="closedCameraPhoto" class="hidden" type="file" accept="image/*" capture="environment">
         <img id="closedPreview" class="preview hidden" alt="Closed snag photo preview">
       </div>
@@ -123,15 +144,15 @@
 
 <div class="modal-backdrop hidden" id="viewModal">
   <div class="modal wide">
-    <div class="modalhead"><div><p class="eyebrow" id="viewSerial">SNAG</p><h2 id="viewAsset">Snag details</h2></div><button class="closebtn" data-close="viewModal">×</button></div>
+    <div class="modalhead"><div><p class="eyebrow" id="viewSerial">SNAG</p><h2 id="viewAsset">Snag details</h2></div><button class="closebtn" data-close="viewModal" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <div id="viewContent" class="viewcontent"></div>
-    <div class="actions spread"><button class="danger" id="deleteSnagBtn">Delete snag</button><div><button class="secondary" data-close="viewModal">Close</button><button class="secondary" id="markClosedBtn">Mark closed</button><button class="primary" id="editSnagBtn">Edit snag</button></div></div>
+    <div class="actions spread"><button class="danger" id="deleteSnagBtn"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M8 6V3h8v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg> Delete snag</button><div><button class="secondary" data-close="viewModal">Close</button><button class="secondary" id="markClosedBtn"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 12 4 4L19 6"/></svg> Mark closed</button><button class="primary" id="editSnagBtn"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 5 4 4M4 20l5-1 12-12-4-4L5 15l-1 5Z"/></svg> Edit snag</button></div></div>
   </div>
 </div>
 
 <div class="modal-backdrop hidden" id="backupModal">
   <div class="modal">
-    <div class="modalhead"><div><p class="eyebrow">YOUR DATA</p><h2>Backup &amp; restore</h2></div><button class="closebtn" id="closeBackupBtn" data-close="backupModal" aria-label="Close backup">×</button></div>
+    <div class="modalhead"><div><p class="eyebrow">YOUR DATA</p><h2>Backup &amp; restore</h2></div><button class="closebtn" id="closeBackupBtn" data-close="backupModal" aria-label="Close backup"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <p class="muted">Back up your local projects before resetting or switching devices.</p>
     <label class="backup-scope">Select projects to back up<select id="backupScope"><option value="all">All projects (including Trash)</option></select></label>
     <p class="backup-estimate" id="backupEstimate"></p>
@@ -143,19 +164,19 @@
     <p class="tiny backup-note">Use when exact original photo bytes are required. This can be much larger.</p>
     <p class="backup-progress" id="backupProgress" role="status" aria-live="polite"></p>
     <label class="restorepick">Import &amp; merge backup (ZIP or old JSON)<input type="file" id="restoreFile" accept=".zip,.json,application/zip,application/json" multiple></label>
-    <p class="tiny backup-note">All-project backups include Trash. Imports merge without clearing existing records; a project already on this device keeps its active or Trash status. The last deleted snag is recoverable locally until another snag is deleted and is not included in backups. Keep your original backups. Build 10 · Branding &amp; safe deletion</p>
+    <p class="tiny backup-note">All-project backups include Trash. Imports merge without clearing existing records; a project already on this device keeps its active or Trash status. The last deleted snag is recoverable locally until another snag is deleted and is not included in backups. Keep your original backups. Build 11 · Professional UI &amp; snag filters</p>
   </div>
 </div>
 
 <div class="modal-backdrop hidden" id="cameraModal">
   <div class="modal camera-modal">
-    <div class="modalhead"><div><p class="eyebrow">QUICKOPS CAMERA</p><h2>Take photo</h2></div><button type="button" class="closebtn" id="closeCameraBtn">×</button></div>
+    <div class="modalhead"><div><p class="eyebrow">QUICKOPS CAMERA</p><h2>Take photo</h2></div><button type="button" class="closebtn" id="closeCameraBtn" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <video id="cameraVideo" autoplay playsinline muted></video>
     <p class="camera-status" id="cameraStatus">Starting camera…</p>
     <div class="camera-actions"><button type="button" class="secondary" id="flashBtn" disabled>Flash OFF</button><button type="button" class="secondary" id="nativeCameraBtn">Use device camera</button><button type="button" class="primary" id="captureBtn" disabled>Capture photo</button></div>
   </div>
 </div>
-<div id="toast" class="toast hidden"><span id="toastMessage" role="status" aria-live="polite"></span><button id="toastUndoBtn" class="toast-undo hidden" type="button">Undo</button></div>
-<script src="app.js?v=10"></script>
+<div id="toast" class="toast hidden"><span id="toastMessage" role="status" aria-live="polite"></span><button id="toastUndoBtn" class="toast-undo hidden" type="button"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 14-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-2"/></svg> Undo</button></div>
+<script src="app.js?v=11"></script>
 </body>
 </html>
