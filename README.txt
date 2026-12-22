@@ -1,5 +1,5 @@
-QUICKOPS PWA – BUILD 11
-PROFESSIONAL INTERFACE, SNAG SEARCH & REMEMBERED LOCATION
+QUICKOPS PWA – BUILD 13
+FILTERED EXCEL EXPORT, HOME LOGO ANIMATION & TIMED LOADING SCREENS
 © Bisor Davidson 2027
 
 APPROVED CHANGES
@@ -11,6 +11,8 @@ APPROVED CHANGES
   set of lightweight vector outline icons throughout.
 • Flat project cards with real active-project counts, project search and
   closed-snag progress; copyright remains © Bisor Davidson 2027.
+• The header backup shortcut has been removed; Backup & restore stays
+  available from the bottom navigation.
 • The existing project, snag, original/closed photo, edit and close-out
   workflows and report export format are retained.
 
@@ -31,8 +33,47 @@ SEARCH & FILTERS
    restores default sorting. A reversed date range shows a validation
    message. Reopening a project starts with an unfiltered register.
 5. Top-level statistics always show the full active project's counts.
-   Export Excel still exports the entire project, not just filtered results;
-   the active-filter summary states this to avoid accidental partial reports.
+
+EXCEL EXPORT — ENTIRE PROJECT OR FILTERED RESULTS
+
+1. Open a project, apply any desired search filters, then tap Export Excel
+   within the project. The export dialogue shows matching and total counts
+   as well as the currently applied filters (not unsubmitted changes).
+2. Choose All snags or Filtered snags. When matching filters are applied,
+   Filtered snags is selected initially. If no filters are applied or
+   nothing matches, this choice is unavailable; All snags is still available.
+3. Confirm the export. Filtered reports contain exactly the applied results,
+   in their current sort order, with original serial numbers and photos.
+   The filename ends in _Filtered.xlsx. Full reports contain all snags in
+   serial order with the existing filename and Excel formatting.
+4. Cancel or close the dialogue to leave the register unchanged. Exporting
+   does not change any snag, filter, or project data.
+
+HOME LOGO & LOADING
+
+• Every return to the Projects home page gently fades in the monochrome
+  logo; the green check fades in a little later. It does not replay merely
+  because the same home view is redrawn. Reduced-motion settings are honoured.
+• The loading overlay now shows for at least the approved minimum:
+    First successful launch of Build 13 on this browser/device: 1.5 sec
+    Subsequent fresh launches/reloads:                            1.2 sec
+    Opening a project:                                           0.6 sec
+    Excel export (all or filtered):                               1.2 sec
+    Compact or original ZIP export and ZIP/JSON import:           1.2 sec
+    Fade-out:                                                    0.25 sec
+  Timing starts when the overlay becomes visible. If real processing takes
+  longer, the overlay remains visible until the operation completes; the
+  minimum is not an additional delay. The completion status is honest:
+  100% is displayed during any remaining hold only after work is done.
+  The first-launch preference is stored locally, separately from inspection
+  data. Returning to an already open app does not add another launch delay.
+• Actual progress is shown for measurable phases; otherwise an animated
+  indicator remains visible. Routine navigation, snag forms and the export
+  options dialog still avoid showing a loader for fast operations.
+• Errors skip the minimum hold and release the interface; startup errors
+  offer a Retry button. Reduced-motion settings remove the fade animation.
+• The existing ExcelJS CDN dependency loads asynchronously, so first
+  launch does not wait for it. Excel export waits for it when necessary.
 
 REMEMBERED FLOOR AND ASSET LOCATION
 
@@ -92,13 +133,13 @@ BACKUP AND RESTORE — COMPACT BACKUP FIX RETAINED
   increase the all-project backup size until permanently deleted.
 • ZIP format stays version 2: project.json, images/, backup_info.json.
   The project record has optional deletedAt, lastSerialNumber and lastEntry
-  metadata. Older JSON/ZIP backups remain importable in Build 11.
+  metadata. Older JSON/ZIP backups remain importable in Build 13.
 • Import merges projects and snags. Existing project active/Trash state
   stays unchanged; new incoming projects retain the state in the backup.
   Duplicate matching snags are skipped and missing photos can be filled.
   Conflicting snag IDs with changed details are preserved as new snags
   with new IDs/serial numbers. Older QuickOps builds do not understand
-  the Trash feature; use Build 11 to restore Build 11 backups and retain remembered values.
+  the Trash feature; use Build 13 to restore Build 13 backups and retain remembered values.
 • JSZip is bundled locally. Initial ExcelJS loading still uses its existing
   CDN and may require an internet connection. Some image formats (such as
   HEIC without a browser decoder) cannot be converted to compact JPEG; use
@@ -106,6 +147,9 @@ BACKUP AND RESTORE — COMPACT BACKUP FIX RETAINED
   instead of silently dropping an unsupported photo.
 
 UPGRADE THE EXISTING GITHUB PAGES APP (RECOMMENDED)
+
+Build 13 is a separate release. The locked Build 12 ZIP is unchanged. The local
+IndexedDB database quickops-local and schema version 1 are retained.
 
 1. FIRST make and retain an original-quality backup on each device with
    important existing projects. Verify recovery in a separate browser
@@ -117,12 +161,12 @@ UPGRADE THE EXISTING GITHUB PAGES APP (RECOMMENDED)
    Do not upload the enclosing directory as a new website.
 4. Commit the changes; wait for GitHub Pages to finish deploying.
 5. Continue using the SAME published HTTPS address. IndexedDB database
-   name, store name and schema version have not changed, so Build 11 uses
+   name, store name and schema version have not changed, so Build 13 uses
    the existing data at that origin. Browser/device storage remains local.
 6. Open or refresh the existing app. If the old interface persists, close
    and reopen QuickOps and refresh again; the service worker cache has
-   been bumped to v11. DO NOT clear website data.
-7. Open Backup & restore and look for “Build 11 · Professional UI & snag filters”.
+   been bumped to v13. DO NOT clear website data.
+7. Open Backup & restore and look for “Build 13 · Loading animation timing”.
    Try the new features using a small disposable TEST project first.
 8. For a new iPhone installation: Safari > Share > Add to Home Screen.
    Existing installed icon updates may be controlled by iOS caching; the
@@ -137,8 +181,14 @@ is separate from your live Github Pages app. To test your prior data,
 import a copy of your backup; do not delete the live records.
 
 VALIDATION
-Build 11 passed automated JavaScript tests using simulated UI controls and
+Build 13 passed automated JavaScript tests using simulated UI controls and
 an IndexedDB transaction store, real JSZip and native image encoding:
+- Full/filtered Excel export selection, original serials, row order, image
+  embedding API calls and filenames, unavailable filtered option, cancel,
+  and dependency-error recovery, using a simulated ExcelJS workbook.
+- Startup, first/subsequent launch timing and operation minimum durations,
+  long-work behaviour, fade/release, progress, error recovery, and logo
+  animation re-entry logic.
 - Search panel initially collapsed, open/close on toggle and Apply;
   serial, date range, category, floor, asset location, priority and
   status combined filtering; text search, case-insensitive locations,
@@ -154,8 +204,8 @@ an IndexedDB transaction store, real JSZip and native image encoding:
 - JavaScript syntax, HTML IDs, form/SVG/font/manifest/service-worker
   resource references checked.
 A full browser executable was unavailable; these are code-level tests, not
-real-device iPhone/Safari/Windows browser certification. Native camera and
-ExcelJS export were retained but not exercised on a device in this build.
+real-device iPhone/Safari/Windows browser certification. Native camera and actual ExcelJS workbook serialization were not exercised;
+Excel selection, rows and photo embedding calls were tested with a mock.
 Test the deployed app on a small disposable project before relying on it.
 
 THIRD-PARTY CODE & FONTS

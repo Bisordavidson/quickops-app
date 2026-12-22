@@ -4,7 +4,20 @@ const STORE = "records";
 let db, activeProjectId = null, activeSnagId = null, editMode = false, projectEditId = null;
 let originalBlob = null, closedBlob = null;
 const BACKUP_PHOTO_LIMIT = 200 * 1024, BACKUP_MAX_EDGE = 1920;
-let backupProjects = [], backupBusy = false;
+let backupProjects = [], backupBusy = false, excelBusy = false, exportOpening = false, exportSelection = null;
+// Minimum visible duration (milliseconds), followed by the loader fade-out.
+const LOADING_TIMINGS=Object.freeze({firstLaunch:1500,launch:1200,project:600,excel:1200,backup:1200,restore:1200,fade:250});
+const FIRST_LAUNCH_KEY="quickops-build13-launched";
+let loadingActive=null,loadingShowTimer=null,loadingSerial=0,blockedForLoading=[];
+const loadingNow=()=>typeof performance!=="undefined"&&typeof performance.now==="function"?performance.now():Date.now();
+const loadingWait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function loadingLaunchTime(){
+  try{return localStorage.getItem(FIRST_LAUNCH_KEY)==="1"?LOADING_TIMINGS.launch:LOADING_TIMINGS.firstLaunch}
+  catch{return LOADING_TIMINGS.firstLaunch}
+}
+function recordSuccessfulLaunch(){try{localStorage.setItem(FIRST_LAUNCH_KEY,"1")}catch{/* Storage preference must not prevent startup. */}}
+function loadingFadeTime(){return typeof window.matchMedia==="function"&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?0:LOADING_TIMINGS.fade}
+let homeEntered=false,homeAnimationPending=false,navigationRequest=0;
 const SNAG_UNDO_ID = "__quickops_last_deleted_snag_v10__";
 let toastTimer, confirmationBusy = false;
 const DEFAULT_FILTERS=Object.freeze({query:"",from:"",to:"",category:"",floor:"",location:"",priority:"",status:"",sort:"serialAsc"});
@@ -50,6 +63,100 @@ function confirmDestructive(title,message,action){
 }
 function show(id){$(id).classList.remove("hidden")}
 function hide(id){$(id).classList.add("hidden")}
+// Shared, token-owned loading screen. Only explicitly approved operations have a minimum duration.
+function blockForLoading(blocked){
+  if(blocked){
+    if(!blockedForLoading.length){
+      blockedForLoading=[...document.querySelectorAll("header,main,footer,.modal-backdrop")].map(el=>({el,prior:!!el.inert}));
+      for(const item of blockedForLoading)item.el.inert=true;
+    }
+    $("app").setAttribute("aria-busy","true");
+  }else{
+    for(const item of blockedForLoading)item.el.inert=item.prior;
+    blockedForLoading=[];
+    $("app").removeAttribute("aria-busy");
+  }
+}
+function updateLoading(task,detail,percent=null,phase=""){
+  if(loadingActive!==task)return;
+  $("loadingDetail").textContent=detail;
+  const meter=$("loadingProgress"),fill=$("loadingBar"),known=typeof percent==="number"&&Number.isFinite(percent);
+  const value=known?Math.max(0,Math.min(100,percent)):0;
+  meter.classList.toggle("indeterminate",!known);
+  meter.setAttribute("aria-label",phase||"Loading progress");
+  if(known){
+    fill.style.width=value+"%";
+    meter.setAttribute("aria-valuemin","0");meter.setAttribute("aria-valuemax","100");meter.setAttribute("aria-valuenow",String(Math.round(value)));
+    $("loadingPercent").textContent=(phase?phase+" · ":"")+Math.round(value)+"%";
+    show("loadingPercent");
+  }else{
+    fill.style.width="";
+    meter.removeAttribute("aria-valuenow");meter.removeAttribute("aria-valuemin");meter.removeAttribute("aria-valuemax");
+    hide("loadingPercent");
+  }
+}
+function beginLoading(title,detail,delay=140,minVisible=0){
+  clearTimeout(loadingShowTimer);
+  const task={id:++loadingSerial,title,minVisible,visibleAt:null,completion:null};loadingActive=task;
+  const screen=$("loadingScreen");
+  $("loadingTitle").textContent=title;show("loadingProgress");hide("startupRetry");
+  updateLoading(task,detail);
+  const reveal=()=>{
+    if(loadingActive!==task)return;
+    show("loadingScreen");
+    // Flush layout before applying transition on a previously hidden screen.
+    void screen.offsetWidth;
+    screen.classList.add("loading-visible");screen.setAttribute("aria-hidden","false");blockForLoading(true);
+    task.visibleAt=loadingNow();
+  };
+  if(delay===0||minVisible>0||screen.classList.contains("loading-visible")||blockedForLoading.length)reveal();else loadingShowTimer=setTimeout(reveal,delay);
+  return task;
+}
+function playHomeLogo(){
+  if($("projectsScreen").classList.contains("hidden")){homeAnimationPending=false;return}
+  if(loadingActive){homeAnimationPending=true;return}
+  homeAnimationPending=false;
+  const logo=$("headerLogo");logo.classList.remove("logo-entering");void logo.offsetWidth;logo.classList.add("logo-entering");
+}
+// Resolve only after the approved minimum has elapsed and the screen has faded.
+// A superseded task may never release or hide a newer task's overlay.
+function finishLoading(task,{success=true,detail="Ready."}={}){
+  if(loadingActive!==task)return Promise.resolve();
+  if(task.completion)return task.completion;
+  task.completion=(async()=>{
+    clearTimeout(loadingShowTimer);
+    const screen=$("loadingScreen"),wasVisible=task.visibleAt!==null&&screen.classList.contains("loading-visible");
+    // Wait only for the remaining visible time. Do not add delay to long work
+    // or to a failed operation. Completion is reported only after real work.
+    if(success&&wasVisible&&task.minVisible>0){
+      const remaining=task.minVisible-(loadingNow()-task.visibleAt);
+      if(remaining>0){
+        updateLoading(task,detail,100,"Complete");
+        while(loadingActive===task&&loadingNow()-task.visibleAt<task.minVisible){
+          await loadingWait(Math.max(1,Math.ceil(task.minVisible-(loadingNow()-task.visibleAt))));
+        }
+      }
+    }
+    if(loadingActive!==task)return;
+    screen.classList.remove("loading-visible");
+    // Keep interaction blocked until the fade ends, then release the app.
+    if(wasVisible){const fade=loadingFadeTime();if(fade>0)await loadingWait(fade)}
+    if(loadingActive!==task)return;
+    loadingActive=null;
+    screen.setAttribute("aria-hidden","true");hide("loadingScreen");blockForLoading(false);
+    if(homeAnimationPending)playHomeLogo();
+  })();
+  return task.completion;
+}
+function startupFailure(task,e){
+  console.error("QuickOps startup failed",e);
+  if(loadingActive!==task)return;
+  $("loadingTitle").textContent="Unable to open QuickOps";
+  $("loadingDetail").textContent="Could not access local storage. Retry without clearing your app data. "+(e?.message||"");
+  hide("loadingProgress");hide("loadingPercent");show("startupRetry");
+  loadingActive=null;
+}
+const yieldToUI=()=>new Promise(resolve=>setTimeout(resolve,0));
 function toast(msg,undo=null){
   clearTimeout(toastTimer);
   $("toastMessage").textContent=msg;
@@ -81,6 +188,8 @@ async function renderRecoveryBar(){
   show("snagUndoBar");
 }
 async function renderProjects(){
+  const enteringHome=!homeEntered||$("projectsScreen").classList.contains("hidden");
+  ++navigationRequest;
   activeProjectId=null;activeSnagId=null;
   hide("trashScreen");hide("detailScreen");show("projectsScreen");setNav("projects");
   const list=$("projectList");list.innerHTML="";
@@ -103,8 +212,10 @@ async function renderProjects(){
     list.appendChild(card);
   });
   await renderRecoveryBar();
+  if(enteringHome){homeEntered=true;playHomeLogo()}
 }
 async function renderTrash(){
+  ++navigationRequest;homeAnimationPending=false;
   activeProjectId=null;activeSnagId=null;
   hide("detailScreen");hide("projectsScreen");show("trashScreen");setNav("trash");
   const items=(await storedProjects()).filter(p=>p.deletedAt).sort((a,b)=>b.deletedAt-a.deletedAt);
@@ -260,11 +371,16 @@ async function applySnagFilters(event){
   snagFilters=draft;hide("filterError");setFilterPanel(false);await renderSnags();
 }
 async function openProject(id){
-  const p=await getProject(id);if(!p)return;activeProjectId=id;
-  clearFilters();setFilterPanel(false);
-  hide("trashScreen");hide("projectsScreen");show("detailScreen");setNav("projects");
-  $("projectTitle").textContent=p.name;$("projectLocation").textContent=p.location;
-  await renderSnags();await renderRecoveryBar();
+  const request=++navigationRequest,task=beginLoading("Opening project","Loading inspection records…",0,LOADING_TIMINGS.project);
+  let success=false;
+  homeAnimationPending=false;
+  try{
+    const p=await getProject(id);if(!p||navigationRequest!==request)return;activeProjectId=id;
+    clearFilters();setFilterPanel(false);
+    hide("trashScreen");hide("projectsScreen");show("detailScreen");setNav("projects");
+    $("projectTitle").textContent=p.name;$("projectLocation").textContent=p.location;
+    await renderSnags();await renderRecoveryBar();success=true;
+  }finally{await finishLoading(task,{success,detail:"Project ready."})}
 }
 async function renderSnags(){
   const projectId=activeProjectId,p=await getProject(projectId);if(!p||activeProjectId!==projectId)return;
@@ -276,7 +392,7 @@ async function renderSnags(){
   $("filterBadge").textContent=num;$("filterBadge").classList.toggle("hidden",!num);
   $("filterResultCount").textContent=num?snags.length+" of "+all.length+" snags":all.length+" snag"+(all.length===1?"":"s");
   $("activeFilters").classList.toggle("hidden",!num&&!changedSort);
-  $("activeFiltersText").textContent=(num?num+" active filter"+(num===1?"":"s"):(changedSort?"Custom sort":""))+(num&&changedSort?" · Custom sort":"")+" · Excel exports the full project";
+  $("activeFiltersText").textContent=(num?num+" active filter"+(num===1?"":"s"):(changedSort?"Custom sort":""))+(num&&changedSort?" · Custom sort":"")+" · Choose full or filtered Excel export";
   $("emptySnags").classList.toggle("hidden",snags.length>0);
   $("emptySnagTitle").textContent=all.length?"No matching snags":"No snags recorded";
   $("emptySnagMessage").textContent=all.length?"Change or clear your filters to see more results.":"Add your first inspection finding.";
@@ -395,6 +511,8 @@ async function captureCameraPhoto(){
 }
 
 async function openSnagForm(snag=null){
+  const task=beginLoading("Opening snag form","Loading entry details…");
+  try{
   editMode=!!snag;originalBlob=snag?.originalPhoto||null;closedBlob=snag?.closedPhoto||null;
   $("snagModalTitle").textContent=snag?"Edit snag":"Add snag";
   $("snagEyebrow").textContent=snag?"UPDATE INSPECTION ITEM":"NEW INSPECTION ITEM";
@@ -417,6 +535,7 @@ async function openSnagForm(snag=null){
     if(blob){img.src=URL.createObjectURL(blob);show(which+"Preview")}else{img.src="";hide(which+"Preview")}
   }
   activeSnagId=snag?.id||null;modal("snagModal");
+  }finally{await finishLoading(task)}
 }
 async function saveSnag(e){
   e.preventDefault();const p=await getProject(activeProjectId);if(!p)return;
@@ -429,6 +548,8 @@ async function saveSnag(e){
   await putRecord(p);modal("snagModal",false);await renderSnags();toast("Snag saved on this device.");
 }
 async function viewSnag(id){
+  const task=beginLoading("Opening snag","Loading snag details…");
+  try{
   const p=await getProject(activeProjectId),s=p?.snags.find(x=>x.id===id);if(!s)return;activeSnagId=id;
   $("viewSerial").textContent=serial(s.serialNumber);$("viewAsset").textContent=s.assetDetails||"Asset not specified";
   const date=new Date(s.date+"T00:00:00").toLocaleDateString();
@@ -439,6 +560,7 @@ async function viewSnag(id){
   $("markClosedBtn").disabled = statusOf(s)==="Closed" || !s.closedPhoto;
   $("markClosedBtn").onclick=async()=>{await markClosed()};
   modal("viewModal");
+  }finally{await finishLoading(task)}
 }
 async function markClosed(){
   const p=await getProject(activeProjectId),s=p?.snags.find(x=>x.id===activeSnagId);if(!s)return;
@@ -461,10 +583,84 @@ async function compressPhotoForExcel(blob,budgetBytes){
   // Keeping the MIME prefix is important for consistent multi-image exports in iOS Safari.
   return {base64:dataUrl,width:canvas.width,height:canvas.height,bytes:Math.round(dataUrl.length*.75)};
 }
-async function exportExcel(){
-  if(!window.ExcelJS){toast("Excel export library unavailable. Connect to the internet and retry.");return}
-  const p=await getProject(activeProjectId);if(!p)return;
-  const snags=[...p.snags].sort((a,b)=>a.serialNumber-b.serialNumber),photoCount=snags.filter(s=>s.originalPhoto).length;
+function buildExportSelection(project,filters){
+  const allRows=[...(project.snags||[])].sort((a,b)=>(Number(a.serialNumber)||0)-(Number(b.serialNumber)||0));
+  const applied={...DEFAULT_FILTERS,...filters},hasFilters=activeFilterCount(applied)>0;
+  const filteredRows=hasFilters?filterSnags(allRows,applied):[];
+  return {projectName:project.name,projectId:project.id,allRows,filteredRows,filters:applied,hasFilters,allowFiltered:hasFilters&&filteredRows.length>0};
+}
+function appliedFilterLabels(selection){
+  const f=selection.filters,rows=selection.allRows,labels=[];
+  const lookup=(field,key)=>optionValues(rows,field).find(([k])=>k===key)?.[1]||(key==="blank"?"Not specified":key.slice(2));
+  if(f.query)labels.push("Search: "+f.query);
+  if(f.from)labels.push("From "+f.from);
+  if(f.to)labels.push("To "+f.to);
+  if(f.category)labels.push(f.category);
+  if(f.floor)labels.push("Floor "+lookup("floor",f.floor));
+  if(f.location)labels.push(lookup("assetLocation",f.location));
+  if(f.priority)labels.push(f.priority+" priority");
+  if(f.status)labels.push(f.status);
+  return labels;
+}
+function updateExportChoice(){
+  if(!exportSelection)return;
+  const filtered=exportSelection.allowFiltered&&$("exportFiltered").checked;
+  const count=filtered?exportSelection.filteredRows.length:exportSelection.allRows.length;
+  $("exportSubmitLabel").textContent="Export Excel ("+count+" snag"+(count===1?"":"s")+")";
+}
+function dismissExport(){
+  const dialog=$("exportModal");
+  if(dialog.open&&dialog.close)dialog.close();else dialog.removeAttribute("open");
+  exportSelection=null;
+}
+async function openExcelExport(){
+  if(excelBusy||exportOpening||$("exportModal").open)return;
+  exportOpening=true;
+  const projectId=activeProjectId,filters={...snagFilters};
+  const task=beginLoading("Preparing export","Reading the selected register…");
+  try{
+    const p=await getProject(projectId);if(!p||activeProjectId!==projectId)return;
+    const selection=buildExportSelection(p,filters);exportSelection=selection;
+    $("exportProjectName").textContent=p.name||"Project";
+    $("exportAllCount").textContent=selection.allRows.length+" snag"+(selection.allRows.length===1?"":"s");
+    $("exportFilteredCount").textContent=selection.hasFilters?selection.filteredRows.length+" snag"+(selection.filteredRows.length===1?"":"s"):"—";
+    $("exportFiltered").disabled=!selection.allowFiltered;
+    $("exportFilteredOption").classList.toggle("export-disabled",!selection.allowFiltered);
+    $("exportFilteredHelp").textContent=!selection.hasFilters?"Apply filters to enable":!selection.allowFiltered?"No matching snags":"Matching current filters";
+    $("exportAll").checked=!selection.allowFiltered;$("exportFiltered").checked=selection.allowFiltered;
+    const tags=$("exportFilterTags");tags.replaceChildren();
+    for(const label of appliedFilterLabels(selection)){const el=document.createElement("span");el.className="export-tag";el.textContent=label;tags.appendChild(el)}
+    $("exportFilterLabel").textContent=selection.hasFilters?"Active filters":"No active filters";
+    $("exportFilterNote").textContent=selection.hasFilters?"Only applied filters are included.":"The complete project will be exported.";
+    updateExportChoice();
+    // Native modal must be displayed after releasing the loader's inert state.
+    await finishLoading(task);
+    const dialog=$("exportModal");if(dialog.showModal)dialog.showModal();else dialog.setAttribute("open","");
+  }finally{await finishLoading(task);exportOpening=false}
+}
+async function waitForExcelLibrary(){
+  if(window.ExcelJS)return;
+  const script=$("excelLibrary");
+  if(script.dataset.status==="failed"||script.dataset.status==="loaded")throw new Error("Excel export library unavailable. Connect to the internet, reopen QuickOps and retry.");
+  await new Promise((resolve,reject)=>{
+    let timer;
+    const clean=()=>{clearTimeout(timer);script.removeEventListener("load",ready);script.removeEventListener("error",failed)};
+    const ready=()=>{clean();window.ExcelJS?resolve():reject(new Error("Excel export library did not load."))};
+    const failed=()=>{clean();reject(new Error("Excel export library unavailable. Connect to the internet and retry."))};
+    script.addEventListener("load",ready,{once:true});script.addEventListener("error",failed,{once:true});
+    timer=setTimeout(()=>{clean();reject(new Error("Excel export library is taking too long. Check the connection and retry."))},15000);
+    if(window.ExcelJS)ready();else if(script.dataset.status==="failed")failed();
+  });
+}
+async function exportExcel(selection,scope="all"){
+  if(excelBusy||!selection)return;
+  const filtered=scope==="filtered";
+  if(filtered&&!selection.allowFiltered){toast("No filtered snags to export.");return}
+  const snags=filtered?selection.filteredRows:selection.allRows,photoCount=snags.filter(s=>s.originalPhoto).length;
+  excelBusy=true;$("exportBtn").disabled=true;
+  const task=beginLoading("Preparing Excel report","Loading report generator…",0,LOADING_TIMINGS.excel);
+  try{
+    await yieldToUI();await waitForExcelLibrary();
   const targetBytes=Math.max(256*1024,Math.ceil(snags.length/50*1024*1024));
   const imageBudget=Math.max(5*1024,Math.floor((targetBytes-Math.min(120*1024,targetBytes*.12))/Math.max(photoCount,1)));
   const wb=new ExcelJS.Workbook();wb.creator="QuickOps";wb.created=new Date();
@@ -479,6 +675,7 @@ async function exportExcel(){
   header.eachCell(c=>{c.font={name:"Times New Roman",size:12,bold:true,color:{argb:"FF000000"}};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFB7B7B7"}};c.alignment={vertical:"middle",horizontal:"center",wrapText:true};c.border={top:{style:"thin",color:{argb:"FF000000"}},bottom:{style:"thin",color:{argb:"FF000000"}},left:{style:"thin",color:{argb:"FF000000"}},right:{style:"thin",color:{argb:"FF000000"}}};});
   let row=2,totalPhotoBytes=0,embeddedPhotoCount=0;
   for(const s of snags){
+    updateLoading(task,"Preparing snag "+(row-1)+" of "+snags.length+"…",(row-2)/Math.max(1,snags.length)*100,"Snags processed");
     const r=ws.getRow(row);r.values=[serial(s.serialNumber),s.floor||"",s.assetLocation||"",s.trade||"",s.description||"","","",s.priority||""];r.height=112;
     r.eachCell({includeEmpty:true},c=>{c.font={name:"Times New Roman",size:11,color:{argb:"FF000000"}};c.alignment={vertical:"middle",horizontal:"center",wrapText:true};c.border={top:{style:"thin",color:{argb:"FF000000"}},bottom:{style:"thin",color:{argb:"FF000000"}},left:{style:"thin",color:{argb:"FF000000"}},right:{style:"thin",color:{argb:"FF000000"}}};});
     r.getCell(7).value=s.proposedAction||"";
@@ -499,13 +696,19 @@ async function exportExcel(){
       }catch(err){console.warn("Photo export skipped",err)}
     }
     row++;
+    updateLoading(task,"Prepared "+(row-2)+" of "+snags.length+" snags",(row-2)/Math.max(1,snags.length)*100,"Snags processed");
+    if((row-2)%5===0)await yieldToUI();
   }
   ws.autoFilter={from:"A1",to:"H1"};ws.pageSetup={orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:ws.PAPERSIZE_A4};
-  const safe=p.name.replace(/[\\/:*?"<>|]/g,"_"),buffer=await wb.xlsx.writeBuffer();
-  download(new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),`${safe}_Snag_Register.xlsx`);
+  updateLoading(task,"Finalising Excel file…");await yieldToUI();
+  const safe=String(selection.projectName||"Project").replace(/[\\/:*?"<>|]/g,"_"),buffer=await wb.xlsx.writeBuffer();
+  await finishLoading(task,{detail:"Excel report ready."});
+  download(new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),`${safe}_Snag_Register${filtered?"_Filtered":""}.xlsx`);
   const targetLabel=(snags.length/50).toFixed(2);
   if(embeddedPhotoCount!==photoCount)toast(`Excel exported, but ${photoCount-embeddedPhotoCount} photo(s) could not be embedded. Please retry or check those snag photos.`);
   else toast(`Excel exported with ${embeddedPhotoCount} photo(s). ${Math.round(buffer.byteLength/1024)} KB · target ~${targetLabel} MB for ${snags.length} snags.`);
+  }catch(err){console.error("Excel export failed",err);toast("Could not export Excel: "+err.message)}
+  finally{await finishLoading(task,{success:false});excelBusy=false;$("exportBtn").disabled=false}
 }
 
 function download(blob,name){
@@ -546,6 +749,8 @@ function updateBackupEstimate(){
 }
 async function openBackupModal(){
   if(backupBusy)return;
+  const task=beginLoading("Opening backup & restore","Reading saved projects…");
+  try{
   // Keep a lightweight inventory here, not a second copy of the stored images.
   backupProjects=(await storedProjects()).map(p=>({id:p.id,name:p.name,deletedAt:p.deletedAt,snags:(p.snags||[]).map(s=>({
     originalPhoto:s.originalPhoto?{size:photoSizeForEstimate(s.originalPhoto)}:null,
@@ -558,6 +763,7 @@ async function openBackupModal(){
   scope.value=insideProject?"project:"+activeProjectId:"all";
   $("backupProgress").textContent="";
   updateBackupEstimate();modal("backupModal");
+  }finally{await finishLoading(task)}
 }
 function setBackupBusy(busy){
   backupBusy=busy;
@@ -573,9 +779,11 @@ async function backup(compact=true){
   if(!chosen.length){toast("No projects to back up.");return}
   if(!compact&&!confirm("Original-quality backup keeps all photo bytes and can be very large. Continue?"))return;
   setBackupBusy(true);
-  const progress=msg=>{$("backupProgress").textContent=msg};
+  const task=beginLoading("Preparing backup","Reading selected projects…",0,LOADING_TIMINGS.backup);
+  let failure=null;
+  const progress=(msg,percent=null,phase="")=>{$("backupProgress").textContent=msg;updateLoading(task,msg,percent,phase)};
   try{
-    progress("Reading selected projects…");
+    await yieldToUI();progress("Reading selected projects…");
     const records=(await allRecords()).filter(p=>p.kind==="project"&&(scope==="all"||p.id===scope.slice(8)));
     if(!records.length)throw new Error("No selected projects remain.");
     const counts=backupCounts(records),zip=new JSZip(),imageFiles=[],imageDetails={};
@@ -594,7 +802,7 @@ async function backup(compact=true){
         for(const field of ["originalPhoto","closedPhoto"]){
           if(!sourceSnag[field])continue;
           const label=field==="originalPhoto"?"original":"closed";
-          progress((compact?"Optimising":"Packaging")+" photo "+(done+1)+" of "+counts.photos+"…");
+          progress((compact?"Optimising":"Packaging")+" photo "+(done+1)+" of "+counts.photos+"…",done/Math.max(1,counts.photos)*100,"Photos processed");
           let original,backupPhoto;
           try{
             original=await photoAsBlob(sourceSnag[field]);
@@ -613,6 +821,7 @@ async function backup(compact=true){
           imageFiles.push(path);
           imageDetails[path]={mimeType:targetSnag[field].mimeType,bytes:backupPhoto.size};
           sourcePhotoBytes+=original.size;backupPhotoBytes+=backupPhoto.size;done++;
+          progress("Processed "+done+" of "+counts.photos+" photos",done/Math.max(1,counts.photos)*100,"Photos processed");
         }
       }
     }
@@ -623,13 +832,15 @@ async function backup(compact=true){
     zip.file("backup_info.json",JSON.stringify(info,null,2),{compression:"DEFLATE"});
     progress("Building ZIP archive…");
     const blob=await zip.generateAsync({type:"blob",mimeType:"application/zip",compression:"STORE",streamFiles:true},
-      meta=>progress("Building ZIP archive · "+Math.round(meta.percent)+"%"));
+      meta=>progress("Building ZIP archive…",meta.percent,"ZIP archive"));
     const scopeLabel=scope==="all"?"All_Projects":String(records[0].name||"Project").replace(/[\\/:*?"<>|]/g,"_").slice(0,70);
+    await finishLoading(task,{detail:"Backup ready."});
     download(blob,"QuickOps_"+scopeLabel+"_"+(compact?"Compact":"Original")+"_Backup_"+today()+".zip");
     progress("Backup ready · "+formatBackupSize(blob.size)+" · "+imageFiles.length+" photos"+(compact&&sourcePhotoBytes?(" · "+Math.max(0,Math.round((1-backupPhotoBytes/sourcePhotoBytes)*100))+"% smaller photo data"):""));
     toast("Backup ready · "+formatBackupSize(blob.size));
-  }catch(err){console.error("Backup failed",err);progress("Backup not created. No records or photos have been changed.");alert("Could not create backup: "+err.message)}
-  finally{setBackupBusy(false)}
+  }catch(err){console.error("Backup failed",err);progress("Backup not created. No records or photos have been changed.");failure=err}
+  finally{await finishLoading(task,{success:false});setBackupBusy(false)}
+  if(failure)alert("Could not create backup: "+failure.message)
 }
 function photoSignature(value){
   if(!value)return "none";
@@ -655,9 +866,9 @@ async function decodeIncomingPhoto(value,zip){
   if(value instanceof Blob)return value;
   throw new Error("Backup contains an unsupported photo reference.");
 }
-async function prepareIncomingRecords(records,zip){
+async function prepareIncomingRecords(records,zip,onProgress=null){
   if(!Array.isArray(records))throw new Error("Backup project records are missing.");
-  const prepared=[];
+  const prepared=[];let completed=0;
   for(const raw of records){
     if(!raw||raw.kind!=="project"||typeof raw.id!=="string"||raw.id===SNAG_UNDO_ID||!Array.isArray(raw.snags))throw new Error("Backup contains an invalid project record.");
     const p={...raw,snags:[]};
@@ -666,7 +877,7 @@ async function prepareIncomingRecords(records,zip){
       const s={...rawSnag};
       s.originalPhoto=await decodeIncomingPhoto(rawSnag.originalPhoto,zip);
       s.closedPhoto=await decodeIncomingPhoto(rawSnag.closedPhoto,zip);
-      p.snags.push(s);
+      p.snags.push(s);completed++;if(onProgress)onProgress(completed);
     }
     prepared.push(p);
   }
@@ -699,8 +910,11 @@ async function mergeIncomingRecords(incoming){
   await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("Import transaction was cancelled"))});
   return {projects:addedProjects,snags:addedSnags,duplicates,conflicts,totalProjects:merged.length,totalSnags:merged.reduce((n,p)=>n+(p.snags||[]).length,0)};
 }
-async function restore(file){
+async function restore(file,index=1,total=1){
+  const task=beginLoading("Restoring backup","Reading backup "+index+" of "+total+"…",0,LOADING_TIMINGS.restore);
+  let message="",success=false;
   try{
+    await yieldToUI();
     let parsed,zip=null;
     if(file.name.toLowerCase().endsWith(".zip")){
       if(!window.JSZip)throw new Error("ZIP support is unavailable. Connect to the internet and retry.");
@@ -715,14 +929,18 @@ async function restore(file){
       parsed=JSON.parse(await file.text());
       if(parsed.app!=="QuickOps"||!Array.isArray(parsed.records))throw new Error("Invalid QuickOps JSON backup.");
     }
-    toast("Validating backup and photographs…");
-    const incoming=await prepareIncomingRecords(parsed.records,zip);
+    updateLoading(task,"Validating records and photographs…");
+    const count=parsed.records.reduce((n,p)=>n+(Array.isArray(p?.snags)?p.snags.length:0),0);
+    const incoming=await prepareIncomingRecords(parsed.records,zip,done=>updateLoading(task,"Validated "+done+" of "+count+" snags",done/Math.max(1,count)*100,"Snags validated"));
     const photoCount=incoming.reduce((n,p)=>n+(p.snags||[]).reduce((m,s)=>m+(s.originalPhoto?1:0)+(s.closedPhoto?1:0),0),0);
+    updateLoading(task,"Merging validated project data…");await yieldToUI();
     const summary=await mergeIncomingRecords(incoming);
     await renderProjects();
-    alert(`Import complete.\nNew projects: ${summary.projects}\nNew snags: ${summary.snags}\nDuplicate snags skipped: ${summary.duplicates}\nConflicting snag IDs preserved as new entries: ${summary.conflicts}\nPhotographs imported: ${photoCount}\n\nExisting projects and records were not cleared.`);
-    toast("Backup merged successfully.");
-  }catch(e){console.error("Import failed",e);alert("Unable to import backup: "+e.message)}
+    message=`Import complete.\nNew projects: ${summary.projects}\nNew snags: ${summary.snags}\nDuplicate snags skipped: ${summary.duplicates}\nConflicting snag IDs preserved as new entries: ${summary.conflicts}\nPhotographs imported: ${photoCount}\n\nExisting projects and records were not cleared.`;success=true;
+  }catch(e){console.error("Import failed",e);message="Unable to import backup: "+e.message}
+  finally{await finishLoading(task,{success,detail:"Backup restored."})}
+  if(message)alert(message);
+  if(success)toast("Backup merged successfully.");
 }
 $("newProjectBtn").onclick=()=>openProjectForm();
 $("projectForm").onsubmit=async e=>{e.preventDefault();const name=$("projectName").value.trim();if(!name)return;
@@ -744,8 +962,18 @@ $("filterPanel").onsubmit=e=>{e.preventDefault();return safely(applySnagFilters)
 $("filterReset").onclick=safely(async()=>{clearFilters();await renderSnags()});
 $("clearActiveFilters").onclick=safely(async()=>{clearFilters();await renderSnags()});
 $("snagForm").onsubmit=saveSnag;
-$("exportBtn").onclick=exportExcel;
-$("backupBtn").onclick=()=>openBackupModal().catch(e=>alert("Cannot open backup: "+e.message));
+$("exportBtn").onclick=safely(openExcelExport);
+$("exportAll").onchange=updateExportChoice;
+$("exportFiltered").onchange=updateExportChoice;
+$("exportClose").onclick=dismissExport;
+$("exportCancel").onclick=dismissExport;
+$("exportModal").addEventListener("close",()=>{if(!$("exportModal").open)exportSelection=null});
+$("exportForm").onsubmit=e=>{
+  e.preventDefault();
+  const selection=exportSelection;if(!selection||excelBusy)return;
+  const scope=selection.allowFiltered&&$("exportFiltered").checked?"filtered":"all";
+  dismissExport();return exportExcel(selection,scope);
+};
 $("backupScope").onchange=updateBackupEstimate;
 $("downloadBackup").onclick=()=>backup(true);
 $("downloadFullBackup").onclick=()=>backup(false);
@@ -753,7 +981,7 @@ $("restoreFile").onchange=async e=>{
   if(backupBusy)return;
   const files=[...(e.target.files||[])];if(!files.length)return;
   setBackupBusy(true);$("backupProgress").textContent="Validating and merging backups…";
-  try{for(const file of files)await restore(file)}
+  try{for(let i=0;i<files.length;i++)await restore(files[i],i+1,files.length)}
   finally{e.target.value="";setBackupBusy(false);await openBackupModal()}
 };
 $("viewContent").addEventListener("click",()=>{});
@@ -763,6 +991,13 @@ document.querySelectorAll("[data-open-camera]").forEach(b=>b.addEventListener("c
 $("closeCameraBtn").onclick=stopCamera;$("flashBtn").onclick=toggleTorch;$("captureBtn").onclick=captureCameraPhoto;
 $("nativeCameraBtn").onclick=async()=>{const target=cameraTarget;await stopCamera();$(target+"CameraPhoto").click()};
 
-openDB().then(async()=>{await migrateLegacyValues();await renderProjects()}).catch(e=>alert("QuickOps could not open local storage: "+e.message));
+async function initializeQuickOps(){
+  const task=beginLoading("Starting QuickOps","Opening your workspace…",0,loadingLaunchTime());
+  try{
+    await openDB();updateLoading(task,"Checking saved projects…");
+    await migrateLegacyValues();await renderProjects();recordSuccessfulLaunch();await finishLoading(task,{detail:"Workspace ready."});
+  }catch(e){startupFailure(task,e)}
+}
+initializeQuickOps();
 window.addEventListener("pagehide",()=>{if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop())});
 if("serviceWorker" in navigator && location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(console.warn));

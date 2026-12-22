@@ -287,3 +287,73 @@ textarea {resize:vertical}
   .formgrid {gap:0 8px}
   .photo-copy small {display:none}
 }
+
+/* Build 13 — home entrance, scoped Excel export, timed loading. */
+.header-flat {justify-content:flex-start}
+@keyframes logo-fade-in {from{opacity:0}to{opacity:1}}
+.logo-entering .logo-base,.loading-visible .loading-logo .logo-base {animation:logo-fade-in .35s ease-out both}
+.logo-entering .logo-tick,.loading-visible .loading-logo .logo-tick {animation:logo-fade-in .4s .16s ease-out both}
+
+/* Loader remains visible for approved minimum times and fades on completion. */
+.loading-screen {
+  position:fixed;inset:0;z-index:100;background:#fff;color:var(--ink);
+  display:flex;flex-direction:column;justify-content:center;align-items:center;
+  padding:24px 22px max(24px,env(safe-area-inset-bottom));opacity:0;visibility:hidden;pointer-events:none;
+  transition:opacity .25s ease-out,visibility .25s;
+}
+.loading-screen.loading-visible {opacity:1;visibility:visible;pointer-events:auto}
+.loading-center {width:min(100%,420px);display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.loading-logo {width:94px;height:94px;display:block;flex-shrink:0}
+.loading-wordmark {font-size:28px;font-weight:700;letter-spacing:-.8px;line-height:1.1}
+.loading-status {margin-top:12px;max-width:100%}
+.loading-status h2 {font-size:17px;font-weight:600;margin:0 0 5px}
+.loading-status p {font-size:13px;color:var(--muted);margin:0;overflow-wrap:anywhere}
+.loading-track {position:relative;height:4px;width:min(60vw,210px);border-radius:4px;background:#e3e8ee;overflow:hidden;margin-top:5px}
+.loading-fill {display:block;height:100%;width:0;background:#159c38;border-radius:4px;transition:width .13s ease-out}
+.loading-track.indeterminate .loading-fill {width:34%;animation:loading-slide 1.2s ease-in-out infinite;transition:none}
+@keyframes loading-slide {0%{transform:translateX(-105%)}100%{transform:translateX(300%)}}
+.loading-percent {font-size:11px;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums;margin:0}
+.loading-footer {position:absolute;bottom:max(20px,env(safe-area-inset-bottom));left:16px;right:16px;text-align:center;color:var(--muted);font-size:11px}
+.noscript-notice {position:fixed;z-index:101;inset:auto 16px 30px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:18px;text-align:center}
+
+/* The Excel dialog describes the actual applied filter snapshot. */
+.export-dialog {
+  width:min(calc(100% - 28px),460px);max-height:90vh;max-height:90dvh;overflow:auto;
+  border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);
+  padding:22px;box-shadow:0 15px 40px #17223125;margin:auto;
+}
+.export-dialog::backdrop {background:rgba(16,28,49,.45)}
+.export-dialog .modalhead {margin-bottom:16px}
+.export-project-name {margin-top:5px;overflow-wrap:anywhere;font-weight:500}
+.export-filter-summary {background:#f6f7f9;border:1px solid var(--line);border-radius:7px;padding:11px;margin-bottom:14px}
+.export-filter-label {display:block;font-size:12px;font-weight:600;margin-bottom:6px}
+.export-filter-tags {display:flex;align-items:flex-start;flex-wrap:wrap;gap:6px}
+.export-tag {display:inline-block;max-width:100%;padding:4px 8px;border-radius:5px;background:#e6efff;color:#214b8d;font-size:11px;font-weight:600;overflow-wrap:anywhere}
+.export-filter-summary .muted {font-size:11px;margin-top:7px}
+.export-options {border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:8px}
+.export-option {display:flex;align-items:center;gap:10px;min-width:0;border:1px solid var(--line);border-radius:7px;padding:12px;margin:0;cursor:pointer}
+.export-option:has(input:checked) {border-color:#6896ee;background:#f7faff}
+.export-option.export-disabled {opacity:.58;cursor:not-allowed;background:#f6f7f9}
+.export-option input[type=radio] {width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:var(--blue);flex:0 0 auto}
+.export-option-body {min-width:0;flex:1}
+.export-option-body strong {display:block;font-size:13px;font-weight:600;line-height:1.35}
+.export-option-body small {display:block;font-size:11px;font-weight:400;color:var(--muted);margin-top:3px;line-height:1.35}
+.export-option-count {flex-shrink:0;font-size:12px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.export-note {font-size:11px;color:var(--muted);margin:12px 0}
+.export-actions {display:grid;gap:8px}
+.export-actions button {width:100%;min-height:44px}
+.export-actions .export-primary {background:var(--green);border-color:var(--green)}
+.export-actions .export-primary:hover {background:#07682f}
+@media(max-width:370px){
+  .export-dialog {padding:16px}
+  .export-option {padding:10px;gap:7px}
+  .export-option-count {font-size:11px}
+  .export-option-body strong {font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){
+  .logo-entering .logo-base,.logo-entering .logo-tick,
+  .loading-visible .loading-logo .logo-base,.loading-visible .loading-logo .logo-tick,
+  .loading-track.indeterminate .loading-fill {animation:none!important;opacity:1}
+  .loading-track.indeterminate .loading-fill {transform:none}
+  .loading-screen,.loading-fill {transition:none!important}
+}
