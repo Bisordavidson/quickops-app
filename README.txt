@@ -1,9 +1,11 @@
-QUICKOPS PWA – BUILD 13
-FILTERED EXCEL EXPORT, HOME LOGO ANIMATION & TIMED LOADING SCREENS
+QUICKOPS PWA – BUILD 14 · VERSION 1.03
+STATIC VERSIONED HEADER, FILTERED EXCEL EXPORT & TIMED LOADING SCREENS
 © Bisor Davidson 2027
 
 APPROVED CHANGES
 
+• Version 1.03 appears in small text beside the QuickOps wordmark.
+• Header logo and wordmark remain static at launch and during navigation.
 • Flat matte white header and a simplified navy/monochrome Q building logo
   with green check. No liquid glass, gradients, or frosted-glass effects.
 • Consistent, locally bundled Inter variable font for the wordmark, titles,
@@ -49,13 +51,12 @@ EXCEL EXPORT — ENTIRE PROJECT OR FILTERED RESULTS
 4. Cancel or close the dialogue to leave the register unchanged. Exporting
    does not change any snag, filter, or project data.
 
-HOME LOGO & LOADING
+STATIC HEADER & LOADING
 
-• Every return to the Projects home page gently fades in the monochrome
-  logo; the green check fades in a little later. It does not replay merely
-  because the same home view is redrawn. Reduced-motion settings are honoured.
+• The header logo, green check and wordmark are static on every screen.
+  The separate loading overlay retains its approved animation and timing.
 • The loading overlay now shows for at least the approved minimum:
-    First successful launch of Build 13 on this browser/device: 1.5 sec
+    First successful launch of Build 14 on this browser/device: 1.5 sec
     Subsequent fresh launches/reloads:                            1.2 sec
     Opening a project:                                           0.6 sec
     Excel export (all or filtered):                               1.2 sec
@@ -133,13 +134,13 @@ BACKUP AND RESTORE — COMPACT BACKUP FIX RETAINED
   increase the all-project backup size until permanently deleted.
 • ZIP format stays version 2: project.json, images/, backup_info.json.
   The project record has optional deletedAt, lastSerialNumber and lastEntry
-  metadata. Older JSON/ZIP backups remain importable in Build 13.
+  metadata. Older JSON/ZIP backups remain importable in Build 14.
 • Import merges projects and snags. Existing project active/Trash state
   stays unchanged; new incoming projects retain the state in the backup.
   Duplicate matching snags are skipped and missing photos can be filled.
   Conflicting snag IDs with changed details are preserved as new snags
   with new IDs/serial numbers. Older QuickOps builds do not understand
-  the Trash feature; use Build 13 to restore Build 13 backups and retain remembered values.
+  the Trash feature; use Build 14 to restore Build 13 or 14 backups and retain remembered values.
 • JSZip is bundled locally. Initial ExcelJS loading still uses its existing
   CDN and may require an internet connection. Some image formats (such as
   HEIC without a browser decoder) cannot be converted to compact JPEG; use
@@ -148,7 +149,7 @@ BACKUP AND RESTORE — COMPACT BACKUP FIX RETAINED
 
 UPGRADE THE EXISTING GITHUB PAGES APP (RECOMMENDED)
 
-Build 13 is a separate release. The locked Build 12 ZIP is unchanged. The local
+Build 14 is a separate release. Locked Build 12 and Build 13 ZIPs are unchanged. The local
 IndexedDB database quickops-local and schema version 1 are retained.
 
 1. FIRST make and retain an original-quality backup on each device with
@@ -161,12 +162,12 @@ IndexedDB database quickops-local and schema version 1 are retained.
    Do not upload the enclosing directory as a new website.
 4. Commit the changes; wait for GitHub Pages to finish deploying.
 5. Continue using the SAME published HTTPS address. IndexedDB database
-   name, store name and schema version have not changed, so Build 13 uses
+   name, store name and schema version have not changed, so Build 14 uses
    the existing data at that origin. Browser/device storage remains local.
 6. Open or refresh the existing app. If the old interface persists, close
    and reopen QuickOps and refresh again; the service worker cache has
-   been bumped to v13. DO NOT clear website data.
-7. Open Backup & restore and look for “Build 13 · Loading animation timing”.
+   been bumped to v14. DO NOT clear website data.
+7. Verify “Version 1.03” in the header and “Build 14 · Version 1.03” in Backup & restore.
    Try the new features using a small disposable TEST project first.
 8. For a new iPhone installation: Safari > Share > Add to Home Screen.
    Existing installed icon updates may be controlled by iOS caching; the
@@ -180,7 +181,7 @@ Open http://localhost:8000 in Chrome/Edge. Data at this localhost address
 is separate from your live Github Pages app. To test your prior data,
 import a copy of your backup; do not delete the live records.
 
-VALIDATION
+VALIDATION — INHERITED BUILD 13 BASELINE
 Build 13 passed automated JavaScript tests using simulated UI controls and
 an IndexedDB transaction store, real JSZip and native image encoding:
 - Full/filtered Excel export selection, original serials, row order, image
@@ -203,10 +204,20 @@ an IndexedDB transaction store, real JSZip and native image encoding:
   preserving Trash status and restoring projects.
 - JavaScript syntax, HTML IDs, form/SVG/font/manifest/service-worker
   resource references checked.
-A full browser executable was unavailable; these are code-level tests, not
+For Build 13, a full browser executable was unavailable; these were code-level tests, not
 real-device iPhone/Safari/Windows browser certification. Native camera and actual ExcelJS workbook serialization were not exercised;
 Excel selection, rows and photo embedding calls were tested with a mock.
 Test the deployed app on a small disposable project before relying on it.
+
+VALIDATION — BUILD 14
+JavaScript syntax, scoped source changes, static header class removal,
+version label, HTML IDs, manifest and service-worker asset references
+were checked. Simulated loading tests confirmed first/subsequent launch,
+all approved operation delays, long-operation and failure handling.
+IndexedDB name, store, schema and all inspection/report/backup logic
+remain unchanged. A working browser executable was unavailable, so
+real-device visual, PWA installation, camera and Excel export tests
+were not performed for Build 14.
 
 THIRD-PARTY CODE & FONTS
 JSZIP-LICENSES.txt — JSZip and bundled dependencies.

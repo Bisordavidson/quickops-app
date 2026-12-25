@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=13">
+  <link rel="stylesheet" href="styles.css?v=14">
   <script id="excelLibrary" src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" async onload="this.dataset.status='loaded'" onerror="this.dataset.status='failed'"></script>
   <script src="jszip.browser.js"></script>
 </head>
@@ -33,7 +33,7 @@
 <noscript><div class="noscript-notice">QuickOps requires JavaScript. Enable it in your browser and reopen the app.</div></noscript>
 <header class="topbar">
   <div class="header-flat">
-    <div class="brand"><svg id="headerLogo" class="brandmark" viewBox="0 0 128 128" aria-hidden="true" focusable="false"><g class="logo-base"><path d="M88 89a42 42 0 1 1 9-31" fill="none" stroke="#101c31" stroke-width="12" stroke-linecap="round"/><path d="M43 82V51l13-8v44h-9zM61 87V35l14 8v44zM80 83V55l12 7v17z" fill="#253851"/><path d="M56 43v44h5V40zM75 43v44h5V47z" fill="#aab7c7"/></g><g class="logo-tick"><path d="m72 79 15 16 31-39" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><path d="m72 79 15 16 31-39" fill="none" stroke="#159c38" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></g></svg><div class="brand-text"><strong>QuickOps</strong><small>SNAGGING &amp; INSPECTION MANAGEMENT</small></div></div>
+    <div class="brand"><svg id="headerLogo" class="brandmark" viewBox="0 0 128 128" aria-hidden="true" focusable="false"><g class="logo-base"><path d="M88 89a42 42 0 1 1 9-31" fill="none" stroke="#101c31" stroke-width="12" stroke-linecap="round"/><path d="M43 82V51l13-8v44h-9zM61 87V35l14 8v44zM80 83V55l12 7v17z" fill="#253851"/><path d="M56 43v44h5V40zM75 43v44h5V47z" fill="#aab7c7"/></g><g class="logo-tick"><path d="m72 79 15 16 31-39" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><path d="m72 79 15 16 31-39" fill="none" stroke="#159c38" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></g></svg><div class="brand-text"><div class="brand-title"><strong>QuickOps</strong><span class="brand-version">Version 1.03</span></div><small>SNAGGING &amp; INSPECTION MANAGEMENT</small></div></div>
   </div>
 </header>
 <main id="app" class="shell">
@@ -212,7 +212,7 @@
     <p class="tiny backup-note">Use when exact original photo bytes are required. This can be much larger.</p>
     <p class="backup-progress" id="backupProgress" role="status" aria-live="polite"></p>
     <label class="restorepick">Import &amp; merge backup (ZIP or old JSON)<input type="file" id="restoreFile" accept=".zip,.json,application/zip,application/json" multiple></label>
-    <p class="tiny backup-note">All-project backups include Trash. Imports merge without clearing existing records; a project already on this device keeps its active or Trash status. The last deleted snag is recoverable locally until another snag is deleted and is not included in backups. Keep your original backups. Build 13 · Loading animation timing</p>
+    <p class="tiny backup-note">All-project backups include Trash. Imports merge without clearing existing records; a project already on this device keeps its active or Trash status. The last deleted snag is recoverable locally until another snag is deleted and is not included in backups. Keep your original backups. Build 14 · Version 1.03</p>
   </div>
 </div>
 
@@ -225,6 +225,6 @@
   </div>
 </div>
 <div id="toast" class="toast hidden"><span id="toastMessage" role="status" aria-live="polite"></span><button id="toastUndoBtn" class="toast-undo hidden" type="button"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 14-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-2"/></svg> Undo</button></div>
-<script src="app.js?v=13" onerror="document.getElementById('loadingTitle').textContent='Unable to load QuickOps';document.getElementById('loadingDetail').textContent='Refresh the app and try again. Your data has not been cleared.';document.getElementById('loadingProgress').classList.add('hidden');document.getElementById('startupRetry').classList.remove('hidden')"></script>
+<script src="app.js?v=14" onerror="document.getElementById('loadingTitle').textContent='Unable to load QuickOps';document.getElementById('loadingDetail').textContent='Refresh the app and try again. Your data has not been cleared.';document.getElementById('loadingProgress').classList.add('hidden');document.getElementById('startupRetry').classList.remove('hidden')"></script>
 </body>
 </html>

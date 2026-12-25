@@ -7,7 +7,7 @@ const BACKUP_PHOTO_LIMIT = 200 * 1024, BACKUP_MAX_EDGE = 1920;
 let backupProjects = [], backupBusy = false, excelBusy = false, exportOpening = false, exportSelection = null;
 // Minimum visible duration (milliseconds), followed by the loader fade-out.
 const LOADING_TIMINGS=Object.freeze({firstLaunch:1500,launch:1200,project:600,excel:1200,backup:1200,restore:1200,fade:250});
-const FIRST_LAUNCH_KEY="quickops-build13-launched";
+const FIRST_LAUNCH_KEY="quickops-build14-launched";
 let loadingActive=null,loadingShowTimer=null,loadingSerial=0,blockedForLoading=[];
 const loadingNow=()=>typeof performance!=="undefined"&&typeof performance.now==="function"?performance.now():Date.now();
 const loadingWait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -17,7 +17,7 @@ function loadingLaunchTime(){
 }
 function recordSuccessfulLaunch(){try{localStorage.setItem(FIRST_LAUNCH_KEY,"1")}catch{/* Storage preference must not prevent startup. */}}
 function loadingFadeTime(){return typeof window.matchMedia==="function"&&window.matchMedia("(prefers-reduced-motion: reduce)").matches?0:LOADING_TIMINGS.fade}
-let homeEntered=false,homeAnimationPending=false,navigationRequest=0;
+let navigationRequest=0;
 const SNAG_UNDO_ID = "__quickops_last_deleted_snag_v10__";
 let toastTimer, confirmationBusy = false;
 const DEFAULT_FILTERS=Object.freeze({query:"",from:"",to:"",category:"",floor:"",location:"",priority:"",status:"",sort:"serialAsc"});
@@ -112,12 +112,6 @@ function beginLoading(title,detail,delay=140,minVisible=0){
   if(delay===0||minVisible>0||screen.classList.contains("loading-visible")||blockedForLoading.length)reveal();else loadingShowTimer=setTimeout(reveal,delay);
   return task;
 }
-function playHomeLogo(){
-  if($("projectsScreen").classList.contains("hidden")){homeAnimationPending=false;return}
-  if(loadingActive){homeAnimationPending=true;return}
-  homeAnimationPending=false;
-  const logo=$("headerLogo");logo.classList.remove("logo-entering");void logo.offsetWidth;logo.classList.add("logo-entering");
-}
 // Resolve only after the approved minimum has elapsed and the screen has faded.
 // A superseded task may never release or hide a newer task's overlay.
 function finishLoading(task,{success=true,detail="Ready."}={}){
@@ -144,7 +138,6 @@ function finishLoading(task,{success=true,detail="Ready."}={}){
     if(loadingActive!==task)return;
     loadingActive=null;
     screen.setAttribute("aria-hidden","true");hide("loadingScreen");blockForLoading(false);
-    if(homeAnimationPending)playHomeLogo();
   })();
   return task.completion;
 }
@@ -188,7 +181,6 @@ async function renderRecoveryBar(){
   show("snagUndoBar");
 }
 async function renderProjects(){
-  const enteringHome=!homeEntered||$("projectsScreen").classList.contains("hidden");
   ++navigationRequest;
   activeProjectId=null;activeSnagId=null;
   hide("trashScreen");hide("detailScreen");show("projectsScreen");setNav("projects");
@@ -212,10 +204,9 @@ async function renderProjects(){
     list.appendChild(card);
   });
   await renderRecoveryBar();
-  if(enteringHome){homeEntered=true;playHomeLogo()}
 }
 async function renderTrash(){
-  ++navigationRequest;homeAnimationPending=false;
+  ++navigationRequest;
   activeProjectId=null;activeSnagId=null;
   hide("detailScreen");hide("projectsScreen");show("trashScreen");setNav("trash");
   const items=(await storedProjects()).filter(p=>p.deletedAt).sort((a,b)=>b.deletedAt-a.deletedAt);
@@ -373,7 +364,6 @@ async function applySnagFilters(event){
 async function openProject(id){
   const request=++navigationRequest,task=beginLoading("Opening project","Loading inspection records…",0,LOADING_TIMINGS.project);
   let success=false;
-  homeAnimationPending=false;
   try{
     const p=await getProject(id);if(!p||navigationRequest!==request)return;activeProjectId=id;
     clearFilters();setFilterPanel(false);
