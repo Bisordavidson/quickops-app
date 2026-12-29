@@ -1,6 +1,67 @@
-QUICKOPS PWA – BUILD 15 · VERSION 1.04 · DUPLICATE FIX (REVISION 1)
+QUICKOPS PWA – BUILD 16 · VERSION 1.05
 MULTI-PROJECT EDITION — SMOOTH OPENING, SNAG TRASH, COPY LAST & SELECTIVE BACKUP
 © Bisor Davidson 2027
+
+BUILD 16 — FIVE-SECOND SNAG UNDO
+
+Based on Build 15 Mobile Form Fix, including both the duplicate-save and
+iPhone scrolling corrections. This is a separate release for user testing.
+• The Undo last deletion bar and snag deletion notification are shown only
+  in the active project's snag register and expire five seconds after the
+  latest snag deletion. Reopening a project or refreshing does not restart
+  the timer. No snag Undo is displayed on the home screen.
+• After expiry, the complete deleted snag remains recoverable through
+  Snag Trash, including its photographs and original serial number.
+  No automatic permanent deletion. Project deletion Undo is unchanged.
+• Version 1.05 and service-worker cache quickops-shell-v16 identify the
+  new build. IndexedDB identity/schema, manifest, stored data, backups
+  and Excel export remain compatible with the preceding release.
+• Build 16 is awaiting user testing and approval before locking.
+
+PREVIOUS MOBILE ENTRY FORM FIX — REVISION 2
+
+Includes the entire previously verified duplicate-save hotfix (revision 1).
+The original Build 14, Build 15, Build 15 duplicate-fix and V2.02 releases
+are unchanged.
+
+The previous Add snag overlay allowed both the modal backdrop and its
+form to scroll; the underlying page was not locked. iPhone Safari also
+uses intrinsic native date-control sizing and changes its visible
+viewport when the on-screen keyboard is open.
+
+Changes:
+• On phones (including iPhone portrait/landscape), Add/Edit snag fills
+  the screen horizontally and vertically, with safe-area padding and one
+  independent vertical form scroll area. No horizontal overflow.
+• The form starts at the top on every new opening, including the floating
+  Add snag button. Camera/photo overlays and keyboard resize don't reset
+  the form's working position.
+• The underlying project register is locked while the form is open,
+  including during camera use and saving. Its prior scroll offset is
+  restored on closing or saving. A scoped touch-gesture fallback contains
+  scroll chaining at the form edges.
+• The visualViewport dimensions adapt the mobile overlay to the keyboard.
+  A hidden focused field is brought into view by changing the form scroll
+  only, not the background page. Inputs remain at least 16 px on phones
+  to avoid iOS focus zoom. The V2.02 native date-width correction is
+  adapted to this form and date filters; browser zoom is not disabled
+  globally. Desktop form layout, inspection fields and photograph
+  controls are maintained.
+• Revision 2 uses service-worker cache quickops-shell-v15-r2 and updated
+  CSS/JS query strings. The Backup & restore footer identifies
+  Build 15 · Version 1.04 · Mobile form fix. Database name/store/schema,
+  app identity, backup data, Excel code and duplicate-save logic have
+  not changed.
+
+Validation: simulated DOM tests passed for standard and floating Add snag,
+new form scroll reset, vertical viewport/keyboard resize and focused field
+visibility, background lock, cancellation and save release, original
+register position restoration, camera overlay nesting and touch boundaries.
+CSS/HTML assertions check mobile width, vertical-only overflow, native date
+controls, 16px fields and absence of global zoom restrictions.
+Prior Build 15 and duplicate-fix regression tests also passed. Real iPhone
+Safari/installed-app visual and gesture testing remains necessary; the
+execution environment has no working real browser/iPhone device.
 
 DUPLICATE SAVE FIX — 29 DECEMBER 2026
 
@@ -58,12 +119,11 @@ TEST RESULTS (simulated DOM/IndexedDB, real JSZip, mock ExcelJS):
   event sequence.
 
 The original Build 14 and original Build 15 archives remain unchanged,
-as does the separate locked V2.02. Use this corrected ZIP instead of
-the original Build 15 for the next test.
+as does the separate locked V2.02. Build 16 carries these corrections forward.
 
 APPROVED CHANGES
 
-• Version 1.04 appears in small text beside the QuickOps wordmark.
+• Version 1.05 appears in small text beside the QuickOps wordmark.
 • Header logo and wordmark remain static at launch and during navigation.
 • Flat matte white header and a simplified navy/monochrome Q building logo
   with green check. No liquid glass, gradients, or frosted-glass effects.
@@ -184,8 +244,9 @@ SNAG TRASH & RECOVERY
 • Deleting a snag moves its full record, including photographs and
   closure details, into Snag Trash in that project. Active counts and
   Excel exports exclude deleted snags.
-• Undo still applies to the most recent deletion. Undo restores that
-  snag automatically and removes it from Trash. Older deleted snags
+• Undo applies to the most recent deletion for five seconds and only
+  in its project's active snag register. Undo restores that snag and
+  removes it from Trash. All deleted snags not immediately undone
   remain available in the project's Snag Trash until manually restored
   or permanently deleted. Restore keeps the original serial, unless
   an imported legacy collision makes reassignment necessary.
@@ -231,8 +292,8 @@ BACKUP AND RESTORE — COMPACT BACKUP FIX RETAINED
 
 UPGRADE THE EXISTING GITHUB PAGES APP (RECOMMENDED)
 
-Build 15 is a separate saved release derived from Build 14. Its original
-archive remains available; V2.02 is separately locked and unchanged.
+Build 16 is a separate release derived from Build 15 Mobile Form Fix.
+Previous archives remain available; V2.02 is separately locked and unchanged.
 The local IndexedDB database quickops-local, records store, schema version
 1 and app manifest identity are retained. Use only the original multi-project
 QuickOps repository, NOT the dedicated V2.01/V2.02 repository.
@@ -247,12 +308,12 @@ QuickOps repository, NOT the dedicated V2.01/V2.02 repository.
    Do not upload the enclosing directory as a new website.
 4. Commit the changes; wait for GitHub Pages to finish deploying.
 5. Continue using the SAME published HTTPS address. IndexedDB database
-   name, store name and schema version have not changed, so Build 15 uses
+   name, store name and schema version have not changed, so Build 16 uses
    the existing data at that origin. Browser/device storage remains local.
 6. Open or refresh the existing app. If the old interface persists, close
    and reopen QuickOps and refresh again; the service worker cache has
-   been bumped to v15-r1. DO NOT clear website data.
-7. Verify “Version 1.04” in the header and “Build 15 · Version 1.04 · Duplicate fix” in Backup & restore.
+   been bumped to v16. DO NOT clear website data.
+7. Verify “Version 1.05” in the header and “Build 16 · Version 1.05” in Backup & restore.
    Try the new features using a small disposable TEST project first.
 8. For a new iPhone installation: Safari > Share > Add to Home Screen.
    Existing installed icon updates may be controlled by iOS caching; the
@@ -266,7 +327,17 @@ Open http://localhost:8000 in Chrome/Edge. Data at this localhost address
 is separate from your live Github Pages app. To test your prior data,
 import a copy of your backup; do not delete the live records.
 
-VALIDATION — BUILD 15
+VALIDATION — BUILD 16
+
+• Automated simulated DOM and storage tests passed the five-second boundary,
+  late-click rejection, latest-deletion-only Undo, home/other-project
+  scoping, reentry without timer renewal, and manual restoration retaining
+  original photo bytes and serial. A timely Undo is honored even if storage
+  completion is delayed. Separate project deletion Undo remains unchanged.
+• Reran Build 15 duplicate-save, mobile-form and compatibility regressions.
+  Live iPhone and desktop testing remains necessary.
+
+PREVIOUS BUILD 15 VALIDATION
 
 • Verified original Build 14 ZIP SHA-256 before extracting a new working copy.
   Database identity, schema, PWA manifest, icons, bundled font and JSZip

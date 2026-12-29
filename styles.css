@@ -418,3 +418,27 @@ body:has(#floatingAddSnag:not(.hidden)) .toast {bottom:max(82px,calc(env(safe-ar
 .duplicate-group p {margin:0 0 10px;font-size:12px}
 .duplicate-group-actions {display:flex;flex-wrap:wrap;gap:7px}
 .duplicate-group-actions button {min-height:42px}
+
+/* Build 15 revision 2 — fixed background and a single scrollable entry form. */
+html.snag-page-locked {overflow:hidden;overscroll-behavior:none;scroll-behavior:auto}
+html.snag-page-locked body {position:fixed;top:var(--snag-page-offset,0px);left:0;right:0;width:100%;overflow:hidden;overscroll-behavior:none}
+#snagModal {overflow:hidden;overscroll-behavior:none}
+#snagForm {min-width:0;max-width:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+#snagForm .modalhead>div:first-child {min-width:0;overflow-wrap:anywhere}
+#snagForm .formgrid>label,#snagForm .photo-field {min-inline-size:0;max-inline-size:100%}
+#snagForm input:not([type=file]),#snagForm textarea,#snagForm select {min-inline-size:0;max-inline-size:100%;width:100%;box-sizing:border-box}
+#snagForm .photo-controls {grid-template-columns:repeat(2,minmax(0,1fr))}
+#snagForm input[type=date],.filter-grid input[type=date] {min-inline-size:0;max-inline-size:100%;width:100%;min-height:44px;height:44px;line-height:22px;box-sizing:border-box;text-align:left;-webkit-appearance:none;appearance:none}
+#snagForm input[type=date]::-webkit-date-and-time-value,.filter-grid input[type=date]::-webkit-date-and-time-value {text-align:left;margin:0;min-height:22px;line-height:22px}
+#snagForm input[type=date]::-webkit-datetime-edit,.filter-grid input[type=date]::-webkit-datetime-edit {padding:0;min-width:0;max-width:100%}
+#snagForm input[type=date]::-webkit-datetime-edit-fields-wrapper,.filter-grid input[type=date]::-webkit-datetime-edit-fields-wrapper {padding:0}
+.filter-grid>label {min-inline-size:0;max-inline-size:100%}
+@media (max-width:700px), (max-width:1000px) and (pointer:coarse) {
+  #snagModal {inset:auto;top:var(--snag-viewport-top,0px);left:var(--snag-viewport-left,0px);width:var(--snag-viewport-width,100%);height:var(--snag-viewport-height,100%);display:flex;align-items:stretch;justify-content:flex-start;padding:0;background:#fff;touch-action:pan-y}
+  #snagForm.modal.wide {flex:1 1 100%;width:100%;min-width:0;height:100%;min-height:0;max-width:100%;max-height:none;border-radius:0;box-shadow:none;overflow-x:hidden;overflow-y:auto;touch-action:pan-y;scroll-padding-block:12px 20px;
+    padding:max(16px,env(safe-area-inset-top)) max(15px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(15px,env(safe-area-inset-left));-webkit-text-size-adjust:100%}
+  #snagForm input:not([type=file]),#snagForm textarea,#snagForm select,.filter-grid input[type=date] {font-size:16px;line-height:1.4}
+  #snagForm input[type=date],.filter-grid input[type=date] {padding:10px 6px 10px 8px;line-height:22px}
+  #snagForm .formgrid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #snagForm .photo-field {grid-column:span 2}
+}

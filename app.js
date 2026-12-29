@@ -21,8 +21,12 @@ function loadingFadeTime(){return typeof window.matchMedia==="function"&&window.
 const PROJECT_MOTION=340,PROJECT_LOAD_DELAY=420;
 let navigationRequest=0,projectTransitionTimer=null,projectLoadTimer=null,openingTile=false,copySource=null,snagSaveBusy=false,formOpening=false,fabFrame=0;
 const SNAG_UNDO_ID = "__quickops_last_deleted_snag_v10__";
+const SNAG_UNDO_MS=5000;
 let toastTimer, confirmationBusy = false;
+let toastSnagUndo=null,snagUndoTimer=null,visibleSnagUndo=null,recoveryRenderRequest=0;
 let snagFormSession=null,duplicateReviewBusy=false;
+let snagPageLock=null,snagViewportFrame=0,snagTouch=null;
+const SNAG_MOBILE_QUERY="(max-width: 700px), (max-width: 1000px) and (pointer: coarse)";
 const DEFAULT_FILTERS=Object.freeze({query:"",from:"",to:"",category:"",floor:"",location:"",priority:"",status:"",sort:"serialDesc"});
 let snagFilters={...DEFAULT_FILTERS};
 const FILTER_FIELDS={query:"filterQuery",from:"filterFrom",to:"filterTo",category:"filterCategory",floor:"filterFloor",location:"filterLocation",priority:"filterPriority",status:"filterStatus",sort:"filterSort"};
@@ -153,18 +157,111 @@ function startupFailure(task,e){
   loadingActive=null;
 }
 const yieldToUI=()=>new Promise(resolve=>setTimeout(resolve,0));
-function toast(msg,undo=null){
-  clearTimeout(toastTimer);
+function dismissToast(){
+  clearTimeout(toastTimer);toastTimer=null;toastSnagUndo=null;
+  hide("toast");const button=$("toastUndoBtn");button.classList.add("hidden");button.onclick=null;
+}
+function toast(msg,undo=null,{snagUndo=null}={}){
+  // Never display a snag deletion shortcut outside its active register,
+  // or renew the same five-second Undo interval during a re-render.
+  if(snagUndo&&!canShowSnagUndo(snagUndo))return;
+  dismissToast();toastSnagUndo=snagUndo;
   $("toastMessage").textContent=msg;
-  const button=$("toastUndoBtn");button.classList.toggle("hidden",!undo);
+  const button=$("toastUndoBtn");button.disabled=false;button.classList.toggle("hidden",!undo);
   button.onclick=undo?safely(async()=>{button.disabled=true;try{await undo()}finally{button.disabled=false}}):null;
-  show("toast");toastTimer=setTimeout(()=>hide("toast"),undo?10000:3500);
+  show("toast");
+  toastTimer=setTimeout(dismissToast,snagUndo?snagUndoRemaining(snagUndo):undo?10000:3500);
+}
+// The entry form is the sole scroll owner while it is open. A fixed body
+// with a saved scroll offset works around iOS Safari's overflow:hidden
+// scroll chaining and preserves the user's position in a long register.
+function lockSnagPage(){
+  if(snagPageLock)return;
+  const root=document.documentElement;
+  const x=window.scrollX||0,y=window.scrollY||0;
+  snagPageLock={x,y};
+  root.style.setProperty("--snag-page-offset",(-y)+"px");
+  root.classList.add("snag-page-locked");
+}
+function unlockSnagPage(){
+  if(!snagPageLock)return;
+  const saved=snagPageLock;
+  snagPageLock=null;snagTouch=null;
+  const root=document.documentElement,overlay=$("snagModal");
+  root.classList.remove("snag-page-locked");
+  root.style.removeProperty("--snag-page-offset");
+  for(const name of ["--snag-viewport-height","--snag-viewport-width","--snag-viewport-top","--snag-viewport-left"])overlay.style.removeProperty(name);
+  window.scrollTo(saved.x,saved.y);
+}
+function resizeSnagViewport(keepFocus=true){
+  if(!snagPageLock||$("snagModal").classList.contains("hidden"))return;
+  const overlay=$("snagModal"),form=$("snagForm");
+  if(typeof window.matchMedia==="function"&&!window.matchMedia(SNAG_MOBILE_QUERY).matches)return;
+  const viewport=window.visualViewport;
+  // The normal-scale visual viewport shrinks when the iPhone keyboard
+  // appears. Respect intentional accessibility zoom rather than globally
+  // disabling zoom or changing the document viewport configuration.
+  if(viewport&&Math.abs((viewport.scale||1)-1)>0.02)return;
+  const h=viewport?.height||window.innerHeight,w=viewport?.width||window.innerWidth;
+  if(h>0)overlay.style.setProperty("--snag-viewport-height",h+"px");
+  if(w>0)overlay.style.setProperty("--snag-viewport-width",w+"px");
+  overlay.style.setProperty("--snag-viewport-top",Math.max(0,viewport?.offsetTop||0)+"px");
+  overlay.style.setProperty("--snag-viewport-left",Math.max(0,viewport?.offsetLeft||0)+"px");
+  // Do not call scrollIntoView() on the document. If a keyboard hides the
+  // focused field, adjust only the form's vertical scroll offset.
+  const focused=document.activeElement;
+  if(keepFocus&&focused&&form.contains(focused)&&focused.matches("input:not([type=file]),textarea,select")){
+    const inputRect=focused.getBoundingClientRect(),formRect=form.getBoundingClientRect(),gap=12;
+    if(inputRect.bottom>formRect.bottom-gap)form.scrollTop+=inputRect.bottom-formRect.bottom+gap;
+    else if(inputRect.top<formRect.top+gap)form.scrollTop-=formRect.top+gap-inputRect.top;
+  }
+}
+function scheduleSnagViewport(){
+  if(!snagPageLock||snagViewportFrame)return;
+  snagViewportFrame=requestAnimationFrame(()=>{snagViewportFrame=0;resizeSnagViewport()});
+}
+function resetSnagFormScroll(){
+  const form=$("snagForm"),overlay=$("snagModal"),session=snagFormSession;
+  form.scrollTop=0;form.scrollLeft=0;overlay.scrollTop=0;overlay.scrollLeft=0;
+  resizeSnagViewport(false);
+  // Repeat once after layout; never reset the form when returning from the
+  // camera/photo picker or merely resizing the keyboard.
+  requestAnimationFrame(()=>{
+    if(!snagPageLock||snagFormSession!==session||overlay.classList.contains("hidden"))return;
+    form.scrollTop=0;form.scrollLeft=0;overlay.scrollTop=0;overlay.scrollLeft=0;
+  });
+}
+function startSnagTouch(e){
+  if(e.touches.length!==1){snagTouch=null;return}
+  snagTouch={x:e.touches[0].clientX,y:e.touches[0].clientY};
+}
+function containSnagTouch(e){
+  if(!snagPageLock||!snagTouch||e.touches.length!==1)return;
+  const touch=e.touches[0],dx=touch.clientX-snagTouch.x,dy=touch.clientY-snagTouch.y;
+  snagTouch={x:touch.clientX,y:touch.clientY};
+  // Native fields retain their own selection/picker gestures.
+  if(e.target.closest?.("input,textarea,select,[contenteditable]"))return;
+  const form=$("snagForm");
+  if(!form.contains(e.target)){if(e.cancelable)e.preventDefault();return}
+  if(Math.abs(dx)>Math.abs(dy)&&Math.abs(dx)>2){if(e.cancelable)e.preventDefault();return}
+  // Fallback for older iOS versions without overscroll-behavior.
+  const atTop=form.scrollTop<=0,atBottom=form.scrollTop+form.clientHeight>=form.scrollHeight-1;
+  if((atTop&&dy>0)||(atBottom&&dy<0)){if(e.cancelable)e.preventDefault()}
 }
 function modal(id,on=true){
-  if(id==="snagModal"&&!on){
+  if(id==="snagModal"){
+    if(on){
+      const fresh=$("snagModal").classList.contains("hidden");
+      if(fresh){lockSnagPage();show(id);resetSnagFormScroll()}
+      else show(id);
+      scheduleFloatingAdd();return;
+    }
     // A live save owns the form until its transaction succeeds or fails.
     if(snagSaveBusy&&snagFormSession&&!snagFormSession.saved)return;
-    snagFormSession=null;hideCopyLast();
+    const focused=document.activeElement;
+    if(focused&&$("snagForm").contains(focused))focused.blur?.();
+    snagFormSession=null;hideCopyLast();hide(id);unlockSnagPage();
+    scheduleFloatingAdd();return;
   }
   on?show(id):hide(id);scheduleFloatingAdd();
 }
@@ -225,17 +322,57 @@ function setNav(active){
 }
 function updateTrashBadge(count){$("trashBadge").textContent=count;$("trashBadge").classList.toggle("hidden",!count)}
 function updateSnagTrashBadge(project){const count=trashSnags(project).length;$("snagTrashBadge").textContent=count;$("snagTrashBadge").classList.toggle("hidden",!count)}
+function snagUndoRemaining(pending,now=Date.now()){
+  const deletedAt=Number(pending?.deletedAt);
+  if(!Number.isFinite(deletedAt)||deletedAt<=0||now<deletedAt)return 0;
+  return Math.max(0,SNAG_UNDO_MS-(now-deletedAt));
+}
+function snagUndoContext(projectId){
+  return !!projectId&&activeProjectId===projectId&&
+    !$("detailScreen").classList.contains("hidden")&&
+    !$("projectRegister").classList.contains("hidden");
+}
+function canShowSnagUndo(pending){
+  return !!pending&&snagUndoContext(pending.projectId)&&snagUndoRemaining(pending)>0;
+}
+function clearSnagUndoBar(){
+  clearTimeout(snagUndoTimer);snagUndoTimer=null;visibleSnagUndo=null;
+  hide("snagUndoBar");const button=$("snagUndoBtn");button.disabled=true;button.onclick=null;
+}
+function dismissSnagUndoUI(){
+  ++recoveryRenderRequest;clearSnagUndoBar();
+  if(toastSnagUndo)dismissToast();
+}
 async function renderRecoveryBar(){
-  const request=navigationRequest,pending=await getRecord(SNAG_UNDO_ID);
-  const project=pending?await getProject(pending.projectId):null;
-  if(navigationRequest!==request)return;
-  const snag=pending&&project?trashSnags(project).find(s=>s.id===undoSnagId(pending)):null;
-  const inside=activeProjectId!==null;
-  if(!snag||!project||inside&&project.id!==activeProjectId){hide("snagUndoBar");return}
-  $("snagUndoText").textContent="Snag "+serial(snag.serialNumber)+" moved to Snag Trash"+(inside?"":" · "+project.name);
+  const request=navigationRequest,render=++recoveryRenderRequest;
+  clearSnagUndoBar();
+  if(!snagUndoContext(activeProjectId)){if(toastSnagUndo)dismissToast();return}
+  const pending=await getRecord(SNAG_UNDO_ID);
+  if(navigationRequest!==request||recoveryRenderRequest!==render)return;
+  if(!canShowSnagUndo(pending)){if(toastSnagUndo)dismissToast();return}
+  const project=await getProject(pending.projectId);
+  if(navigationRequest!==request||recoveryRenderRequest!==render)return;
+  const snag=project&&trashSnags(project).find(s=>s.id===undoSnagId(pending));
+  if(!snag||!canShowSnagUndo(pending)){if(toastSnagUndo)dismissToast();return}
+  if(toastSnagUndo&&toastSnagUndo.token!==pending.token)dismissToast();
+  visibleSnagUndo=pending;
+  $("snagUndoText").textContent="Snag "+serial(snag.serialNumber)+" moved to Snag Trash";
+  const button=$("snagUndoBtn");button.disabled=false;
+  button.onclick=safely(()=>undoLastSnag(pending.token));
   show("snagUndoBar");
+  // One absolute deadline based on the stored deletion time: returning to
+  // this project or refreshing cannot restart the countdown.
+  snagUndoTimer=setTimeout(()=>{
+    if(visibleSnagUndo?.token===pending.token)clearSnagUndoBar();
+    if(toastSnagUndo?.token===pending.token)dismissToast();
+  },snagUndoRemaining(pending));
+}
+function recheckSnagUndoVisibility(){
+  if(visibleSnagUndo&&!canShowSnagUndo(visibleSnagUndo))clearSnagUndoBar();
+  if(toastSnagUndo&&!canShowSnagUndo(toastSnagUndo))dismissToast();
 }
 function cancelProjectTransition(){
+  dismissSnagUndoUI();
   clearTimeout(projectTransitionTimer);clearTimeout(projectLoadTimer);
   projectTransitionTimer=projectLoadTimer=null;openingTile=false;
   $("projectsScreen").classList.remove("project-leaving");$("projectsScreen").inert=false;
@@ -352,13 +489,16 @@ async function deleteSnag(projectId,snagId){
     // Active and trashed snags share a serial namespace and retain photos.
     reserveSerials(p);
     p.snags.splice(index,1);
-    p.snagTrash.push({...snag,deletedAt:Date.now(),trashIndex:index});
-    const pending={id:SNAG_UNDO_ID,kind:"snagUndo",projectId:p.id,snagId:snag.id,deletedAt:Date.now(),token:uid()};
-    store.put(p);store.put(pending);return {token:pending.token,serialNumber:snag.serialNumber};
+    const deletedAt=Date.now();
+    p.snagTrash.push({...snag,deletedAt,trashIndex:index});
+    const pending={id:SNAG_UNDO_ID,kind:"snagUndo",projectId:p.id,snagId:snag.id,deletedAt,token:uid()};
+    store.put(p);store.put(pending);return {...pending,serialNumber:snag.serialNumber};
   });
   if(!removed)return;
   modal("viewModal",false);
-  await refreshCurrentScreen();toast("Snag "+serial(removed.serialNumber)+" moved to Snag Trash",()=>undoLastSnag(removed.token));
+  await refreshCurrentScreen();
+  if(canShowSnagUndo(removed)&&visibleSnagUndo?.token===removed.token)
+    toast("Snag "+serial(removed.serialNumber)+" moved to Snag Trash",()=>undoLastSnag(removed.token),{snagUndo:removed});
 }
 // Restore a single trashed record without touching its photographs, dates,
 // details or serial, except for a malformed legacy collision.
@@ -386,14 +526,25 @@ async function restoreSnag(projectId,snagId){
   toast(result==="restored"?"Snag restored with its photographs.":result==="project-trash"?"Restore the project from Project Trash first.":result==="conflict"?"The snag is already active. Its Trash copy was retained.":"Snag is no longer in Trash.");
 }
 async function undoLastSnag(expectedToken=null){
+  // Capture the user's click time. A valid click within five seconds is
+  // honored even if the storage transaction completes a little later.
+  const clickedAt=Date.now(),projectId=activeProjectId;
+  if(!snagUndoContext(projectId))return;
   const pending=await getRecord(SNAG_UNDO_ID);
-  if(!pending||(expectedToken&&pending.token!==expectedToken)){toast("No matching snag deletion to undo.");return}
-  const result=await updateRecovery(pending.projectId,(p,undo,store)=>{
-    if(!undo||undo.token!==pending.token)return "replaced";
+  if(!pending||pending.projectId!==projectId||(expectedToken&&pending.token!==expectedToken))return;
+  if(!snagUndoRemaining(pending,clickedAt)){
+    if(visibleSnagUndo?.token===pending.token)clearSnagUndoBar();
+    if(toastSnagUndo?.token===pending.token)dismissToast();
+    if(snagUndoContext(projectId))toast("Undo period ended. Restore the snag from Snag Trash.");
+    return;
+  }
+  const result=await updateRecovery(projectId,(p,undo,store)=>{
+    if(!undo||undo.token!==pending.token||undo.projectId!==projectId)return "replaced";
+    if(!snagUndoRemaining(undo,clickedAt))return "expired";
     return restoreTrashedRecord(p,undoSnagId(undo),undo,store);
   });
   await refreshCurrentScreen();
-  toast(result==="restored"?"Snag restored.":result==="project-trash"?"Restore its project from Trash first.":result==="conflict"?"The snag is already active. Its Trash copy was retained.":"No matching snag deletion to undo.");
+  if(snagUndoContext(projectId))toast(result==="restored"?"Snag restored.":result==="expired"?"Undo period ended. Restore the snag from Snag Trash.":result==="project-trash"?"Restore its project from Trash first.":result==="conflict"?"The snag is already active. Its Trash copy was retained.":"No matching snag deletion to undo.");
 }
 async function permanentDeleteSnag(projectId,snagId){
   const p=await getProject(projectId),s=trashSnags(p).find(item=>item.id===snagId);
@@ -1054,8 +1205,8 @@ async function backup(compact=true){
       }
     }
     const exportedAt=new Date().toISOString();
-    const projectPayload={app:"QuickOps",version:2,appVersion:"1.04",exportedAt,records:projectRecords};
-    const info={app:"QuickOps",backupFormat:"QuickOps ZIP Backup",backupVersion:2,appVersion:"1.04",imageMode:compact?"compact-jpeg-max-200KiB":"original-quality",createdAt:exportedAt,projectCount:projectRecords.length,snagCount:counts.snags,activeSnagCount:counts.active,trashedSnagCount:counts.trashed,photoCount:imageFiles.length,sourcePhotoBytes,backupPhotoBytes,photoLimitBytes:compact?BACKUP_PHOTO_LIMIT:null,images:imageFiles,imageDetails};
+    const projectPayload={app:"QuickOps",version:2,appVersion:"1.05",exportedAt,records:projectRecords};
+    const info={app:"QuickOps",backupFormat:"QuickOps ZIP Backup",backupVersion:2,appVersion:"1.05",imageMode:compact?"compact-jpeg-max-200KiB":"original-quality",createdAt:exportedAt,projectCount:projectRecords.length,snagCount:counts.snags,activeSnagCount:counts.active,trashedSnagCount:counts.trashed,photoCount:imageFiles.length,sourcePhotoBytes,backupPhotoBytes,photoLimitBytes:compact?BACKUP_PHOTO_LIMIT:null,images:imageFiles,imageDetails};
     zip.file("project.json",JSON.stringify(projectPayload),{compression:"DEFLATE"});
     zip.file("backup_info.json",JSON.stringify(info,null,2),{compression:"DEFLATE"});
     progress("Building ZIP archive…");
@@ -1294,7 +1445,10 @@ $("navProjects").onclick=safely(renderProjects);
 $("navTrash").onclick=safely(renderTrash);
 $("trashBackBtn").onclick=safely(renderProjects);
 $("emptyTrashBtn").onclick=safely(emptyTrash);
-$("snagUndoBtn").onclick=safely(()=>undoLastSnag());
+// The Undo control is assigned only while a valid project-specific token is shown.
+$("snagUndoBtn").disabled=true;
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)recheckSnagUndoVisibility()});
+window.addEventListener("pageshow",recheckSnagUndoVisibility,{passive:true});
 $("navBackup").onclick=safely(openBackupModal);
 $("projectSearch").addEventListener("input",safely(renderProjects));
 $("addSnagBtn").onclick=safely(()=>openSnagForm());
@@ -1307,6 +1461,14 @@ $("navSnagTrash").onclick=safely(()=>renderSnagTrash(activeProjectId));
 $("snagTrashBackBtn").onclick=safely(()=>openProject(activeProjectId,{keepFilters:true}));
 window.addEventListener("scroll",scheduleFloatingAdd,{passive:true});
 window.addEventListener("resize",scheduleFloatingAdd,{passive:true});
+window.addEventListener("resize",scheduleSnagViewport,{passive:true});
+window.visualViewport?.addEventListener("resize",scheduleSnagViewport,{passive:true});
+window.visualViewport?.addEventListener("scroll",scheduleSnagViewport,{passive:true});
+window.addEventListener("pageshow",scheduleSnagViewport,{passive:true});
+$("snagModal").addEventListener("touchstart",startSnagTouch,{passive:true});
+$("snagModal").addEventListener("touchmove",containSnagTouch,{passive:false});
+$("snagModal").addEventListener("touchend",()=>{snagTouch=null},{passive:true});
+$("snagModal").addEventListener("touchcancel",()=>{snagTouch=null},{passive:true});
 $("exportModal").addEventListener("close",scheduleFloatingAdd);
 $("confirmDialog").addEventListener("close",scheduleFloatingAdd);
 if(typeof MutationObserver==="function"){const observer=new MutationObserver(scheduleFloatingAdd);for(const node of document.querySelectorAll(".modal-backdrop,#loadingScreen,dialog,#projectRegister,#detailScreen"))observer.observe(node,{attributes:true,attributeFilter:["class","open"]})}
