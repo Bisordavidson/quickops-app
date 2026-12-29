@@ -1,5 +1,5 @@
-const CACHE="quickops-shell-v14";
-const CORE=["./","./index.html","./styles.css?v=14","./app.js?v=14",
+const CACHE="quickops-shell-v15-r1";
+const CORE=["./","./index.html","./styles.css?v=15-r1","./app.js?v=15-r1",
   "./jszip.browser.js","./manifest.webmanifest","./icon-192.png","./icon-512.png",
   "./Inter.woff2","./icon.svg"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));

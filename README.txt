@@ -1,10 +1,69 @@
-QUICKOPS PWA – BUILD 14 · VERSION 1.03
-STATIC VERSIONED HEADER, FILTERED EXCEL EXPORT & TIMED LOADING SCREENS
+QUICKOPS PWA – BUILD 15 · VERSION 1.04 · DUPLICATE FIX (REVISION 1)
+MULTI-PROJECT EDITION — SMOOTH OPENING, SNAG TRASH, COPY LAST & SELECTIVE BACKUP
 © Bisor Davidson 2027
+
+DUPLICATE SAVE FIX — 29 DECEMBER 2026
+
+Build 14 assigned a fresh ID/serial on every submit and had no in-flight
+save guard. In a controlled regression test with slow rendering, one form
+saved as serials 081 and 082; an additional delayed submit made 083.
+These were actual stored records, so Excel correctly exported each row.
+The original Build 15 prevented overlapping submits, but could still
+save a stale form again after a completed transaction.
+
+Corrected Build 15:
+• A unique record ID is allocated once when a new form opens, with a
+  synchronous save lock, disabled Save button and Saving… feedback.
+• The transaction checks that ID in both active records and Snag Trash.
+  Retries of the same committed form do not create a fresh ID or serial.
+  A completed/closed form invalidates its session; late submit events,
+  including an event captured from a previous form, are ignored.
+• For a separately opened form containing identical entry details and
+  byte-identical evidence (including the case of both photos absent),
+  a warning requires explicit confirmation to save as another snag.
+  Different photo bytes are not treated as an exact duplicate.
+• Where potentially matching records already exist in a project, the
+  register offers Review possible duplicates. This compares the saved
+  fields and both photo files in bounded byte chunks. Open an item to
+  inspect it and use the existing Delete snag action if it is unwanted.
+  Snag Trash and Undo remain available. No old record is silently removed,
+  renumbered or omitted from the report. Intentional duplicate-looking
+  findings are retained. Recompressed or materially changed evidence is
+  not an exact-byte match and can require manual comparison.
+• Excel export stays unchanged. After the user moves an unwanted duplicate
+  to Snag Trash, the active record and Excel row count automatically update.
+• A separate Build 14 restore issue also produced another conflict copy
+  on each import of the same changed record. Build 15 already tracks
+  importedFromSnagId and matching record details; regression tests confirm
+  the first conflict is preserved and subsequent identical imports skip it.
+  Conflicting revisions are not automatically overwritten.
+
+TEST RESULTS (simulated DOM/IndexedDB, real JSZip, mock ExcelJS):
+- Build 14 controlled overlapping submit: 081, 082; delayed event: 083.
+- Original Build 15 overlap: 081; delayed event: added 082.
+- Corrected Build 15 overlap + delayed events: only 081; Excel selection
+  included one row. Ten rapid clicks, ten delayed submissions, old-form
+  events and an uncertain save acknowledgement/retry were also tested.
+- Exact duplicate confirmation: Cancel retains form and no new record;
+  explicit Save separately creates one intentional new record. Same-size
+  but different photos are retained. Review does not delete records.
+- Review selected duplicate through Snag Trash; user Undo restores photos.
+- Repeated conflicting backup imports: one preserved conflict only.
+- Passed prior Build 15 ZIP/migration, copy-last, filters, sorting, trash,
+  Excel mapping and asset/cache compatibility regression tests.
+- Actual iPhone/desktop browser interaction and actual ExcelJS serialization
+  still require live device testing. The user's images were screenshots;
+  no original project backup or historical submit-event log was available.
+  Hence the reproducible code defects are confirmed, not the user's exact
+  event sequence.
+
+The original Build 14 and original Build 15 archives remain unchanged,
+as does the separate locked V2.02. Use this corrected ZIP instead of
+the original Build 15 for the next test.
 
 APPROVED CHANGES
 
-• Version 1.03 appears in small text beside the QuickOps wordmark.
+• Version 1.04 appears in small text beside the QuickOps wordmark.
 • Header logo and wordmark remain static at launch and during navigation.
 • Flat matte white header and a simplified navy/monochrome Q building logo
   with green check. No liquid glass, gradients, or frosted-glass effects.
@@ -13,10 +72,22 @@ APPROVED CHANGES
   set of lightweight vector outline icons throughout.
 • Flat project cards with real active-project counts, project search and
   closed-snag progress; copyright remains © Bisor Davidson 2027.
-• The header backup shortcut has been removed; Backup & restore stays
-  available from the bottom navigation.
-• The existing project, snag, original/closed photo, edit and close-out
-  workflows and report export format are retained.
+• The main workspace retains Projects, Project Trash and Backup & restore.
+  Inside a project, the menu contains Snag Trash only. Use All projects
+  at the top to return to the workspace.
+• Smooth project-tile transition with a static header, no repeated logo
+  animation and a conditional inline loading bar.
+• Snag register defaults to latest-added (highest serial) first; original
+  sorting and filtering controls remain available.
+• Floating Add snag button appears at the lower right when existing snags
+  are present and the main Add snag button has scrolled above the header.
+• Copy last copies the previous active snag's entry details, EXCLUDING
+  both photographs. Snag Trash retains all deleted snags.
+• Choose one, several, or all projects in Backup & restore; counts and
+  size estimates update according to the selection.
+• All other Build 14 functionality, including the original entry fields,
+  project management, original/closed photo capture and Excel format,
+  remains intact. This is not the fixed-project V2.02 edition.
 
 SEARCH & FILTERS
 
@@ -32,7 +103,7 @@ SEARCH & FILTERS
 4. Choose serial ascending/descending or date newest/oldest. Apply filters
    to show matching rows and collapse the panel; the filter count and
    result count remain visible. Reset or Clear removes all filters and
-   restores default sorting. A reversed date range shows a validation
+   restores default sorting (serial high to low). A reversed date range shows a validation
    message. Reopening a project starts with an unfiltered register.
 5. Top-level statistics always show the full active project's counts.
 
@@ -51,30 +122,35 @@ EXCEL EXPORT — ENTIRE PROJECT OR FILTERED RESULTS
 4. Cancel or close the dialogue to leave the register unchanged. Exporting
    does not change any snag, filter, or project data.
 
-STATIC HEADER & LOADING
+STATIC HEADER & SMOOTH OPENING
 
-• The header logo, green check and wordmark are static on every screen.
-  The separate loading overlay retains its approved animation and timing.
-• The loading overlay now shows for at least the approved minimum:
-    First successful launch of Build 14 on this browser/device: 1.5 sec
-    Subsequent fresh launches/reloads:                            1.2 sec
-    Opening a project:                                           0.6 sec
-    Excel export (all or filtered):                               1.2 sec
-    Compact or original ZIP export and ZIP/JSON import:           1.2 sec
-    Fade-out:                                                    0.25 sec
-  Timing starts when the overlay becomes visible. If real processing takes
-  longer, the overlay remains visible until the operation completes; the
-  minimum is not an additional delay. The completion status is honest:
-  100% is displayed during any remaining hold only after work is done.
-  The first-launch preference is stored locally, separately from inspection
-  data. Returning to an already open app does not add another launch delay.
-• Actual progress is shown for measurable phases; otherwise an animated
-  indicator remains visible. Routine navigation, snag forms and the export
-  options dialog still avoid showing a loader for fast operations.
-• Errors skip the minimum hold and release the interface; startup errors
-  offer a Retry button. Reduced-motion settings remove the fade animation.
-• The existing ExcelJS CDN dependency loads asynchronously, so first
-  launch does not wait for it. Excel export waits for it when necessary.
+• Header logo, green check and wordmark are static on every screen.
+• Startup waits only for real work; there is no artificial minimum hold.
+  A project tile uses a 340 ms subtle perspective/fade transition into
+  the register, with no repeated branded loading screen. The green
+  inline loading bar appears only if project retrieval takes over 420 ms.
+• Excel and backup/restore processing retain their 1.2-second minimum
+  visible progress overlay and actual processing progress.
+• Long work keeps the progress overlay visible; errors skip the hold and
+  startup errors offer Retry. Reduced-motion settings disable movement.
+• ExcelJS still loads asynchronously from its existing CDN; startup does
+  not wait for it.
+
+COPY LAST ENTRY & QUICK ADD
+
+• On a new snag form in a project that has saved, active snags, the small
+  Copy last button copies the highest serial active snag in that project,
+  independent of the active search filters.
+• Copies reported date, floor, asset location, asset details, description,
+  proposed action, category and priority. Original and closed photographs
+  are NOT copied. The new snag has a new ID, next serial, Open status and
+  no closure date. Add new evidence separately.
+• The button disappears after it is used or any field or photograph is
+  changed. It is absent in Edit snag and when there is no previous active
+  entry. Reopening a fresh Add snag form makes it available again.
+• Floating Add snag invokes the same form as the original Add snag
+  button. It hides when returning to the top, leaving the register or
+  opening a dialog.
 
 REMEMBERED FLOOR AND ASSET LOCATION
 
@@ -103,19 +179,22 @@ PROJECT RECOVERY
    It cannot be undone. It does not alter previously downloaded backups.
 5. Trashed projects do not contribute to active counts or Excel exports.
 
-SNAG RECOVERY
+SNAG TRASH & RECOVERY
 
-Individual snag deletion takes effect immediately, without a confirmation
-or dedicated Trash. A notification and an Undo last deletion control let
-you restore the most recently deleted snag, including its photographs.
-One last deleted snag is retained on this device (also across reloads)
-until you undo it or delete another snag. The previous one is then no
-longer recoverable through Undo. The next serial number is reserved to
-avoid collisions if you add a snag before undoing.
-If the snag's project is in Trash, restore the project first. Permanently
-deleting its project also deletes that project's pending snag recovery.
-The pending snag is not included in exported backups; undo it before
-backing up if you want to keep it in the backup.
+• Deleting a snag moves its full record, including photographs and
+  closure details, into Snag Trash in that project. Active counts and
+  Excel exports exclude deleted snags.
+• Undo still applies to the most recent deletion. Undo restores that
+  snag automatically and removes it from Trash. Older deleted snags
+  remain available in the project's Snag Trash until manually restored
+  or permanently deleted. Restore keeps the original serial, unless
+  an imported legacy collision makes reassignment necessary.
+• To permanently delete a snag, open Snag Trash and confirm Delete
+  permanently. Restoring a deleted project also preserves its Snag Trash.
+• The last still-recoverable Build 14 Undo record is migrated into Snag
+  Trash on first successful opening. Older already-discarded deletions
+  cannot be recovered by the update. Active project data is retained.
+• All selected-project backups include deleted snags and photographs.
 
 BACKUP AND RESTORE — COMPACT BACKUP FIX RETAINED
 
@@ -129,18 +208,21 @@ BACKUP AND RESTORE — COMPACT BACKUP FIX RETAINED
   For 100 photos: up to about 19.5 MiB + metadata. Both original and closed
   photos count. Real file sizes differ depending on photo content.
 • All-project backups include projects in Trash, so a full backup can
-  recover their status as well as photos. A single project can be selected,
-  including a trashed project. Trash data occupies local storage and can
+  recover their status as well as photos. Choose one or more projects, or Select all projects, using the checkbox
+  dropdown, including trashed projects. The selected project/snags/photos
+  counts and estimated file size update before export. The compact estimate
+  is a photo-data upper bound, original estimate is stored photo bytes;
+  metadata and ZIP overhead are extra. Actual ZIP size appears after export. Trash data occupies local storage and can
   increase the all-project backup size until permanently deleted.
 • ZIP format stays version 2: project.json, images/, backup_info.json.
   The project record has optional deletedAt, lastSerialNumber and lastEntry
-  metadata. Older JSON/ZIP backups remain importable in Build 14.
+  metadata plus optional snagTrash. Older JSON/ZIP backups remain importable.
 • Import merges projects and snags. Existing project active/Trash state
   stays unchanged; new incoming projects retain the state in the backup.
   Duplicate matching snags are skipped and missing photos can be filled.
   Conflicting snag IDs with changed details are preserved as new snags
   with new IDs/serial numbers. Older QuickOps builds do not understand
-  the Trash feature; use Build 14 to restore Build 13 or 14 backups and retain remembered values.
+  Snag Trash; use Build 15 or later to restore Build 15 backups.
 • JSZip is bundled locally. Initial ExcelJS loading still uses its existing
   CDN and may require an internet connection. Some image formats (such as
   HEIC without a browser decoder) cannot be converted to compact JPEG; use
@@ -149,8 +231,11 @@ BACKUP AND RESTORE — COMPACT BACKUP FIX RETAINED
 
 UPGRADE THE EXISTING GITHUB PAGES APP (RECOMMENDED)
 
-Build 14 is a separate release. Locked Build 12 and Build 13 ZIPs are unchanged. The local
-IndexedDB database quickops-local and schema version 1 are retained.
+Build 15 is a separate saved release derived from Build 14. Its original
+archive remains available; V2.02 is separately locked and unchanged.
+The local IndexedDB database quickops-local, records store, schema version
+1 and app manifest identity are retained. Use only the original multi-project
+QuickOps repository, NOT the dedicated V2.01/V2.02 repository.
 
 1. FIRST make and retain an original-quality backup on each device with
    important existing projects. Verify recovery in a separate browser
@@ -162,12 +247,12 @@ IndexedDB database quickops-local and schema version 1 are retained.
    Do not upload the enclosing directory as a new website.
 4. Commit the changes; wait for GitHub Pages to finish deploying.
 5. Continue using the SAME published HTTPS address. IndexedDB database
-   name, store name and schema version have not changed, so Build 14 uses
+   name, store name and schema version have not changed, so Build 15 uses
    the existing data at that origin. Browser/device storage remains local.
 6. Open or refresh the existing app. If the old interface persists, close
    and reopen QuickOps and refresh again; the service worker cache has
-   been bumped to v14. DO NOT clear website data.
-7. Verify “Version 1.03” in the header and “Build 14 · Version 1.03” in Backup & restore.
+   been bumped to v15-r1. DO NOT clear website data.
+7. Verify “Version 1.04” in the header and “Build 15 · Version 1.04 · Duplicate fix” in Backup & restore.
    Try the new features using a small disposable TEST project first.
 8. For a new iPhone installation: Safari > Share > Add to Home Screen.
    Existing installed icon updates may be controlled by iOS caching; the
@@ -181,43 +266,29 @@ Open http://localhost:8000 in Chrome/Edge. Data at this localhost address
 is separate from your live Github Pages app. To test your prior data,
 import a copy of your backup; do not delete the live records.
 
-VALIDATION — INHERITED BUILD 13 BASELINE
-Build 13 passed automated JavaScript tests using simulated UI controls and
-an IndexedDB transaction store, real JSZip and native image encoding:
-- Full/filtered Excel export selection, original serials, row order, image
-  embedding API calls and filenames, unavailable filtered option, cancel,
-  and dependency-error recovery, using a simulated ExcelJS workbook.
-- Startup, first/subsequent launch timing and operation minimum durations,
-  long-work behaviour, fade/release, progress, error recovery, and logo
-  animation re-entry logic.
-- Search panel initially collapsed, open/close on toggle and Apply;
-  serial, date range, category, floor, asset location, priority and
-  status combined filtering; text search, case-insensitive locations,
-  missing location, invalid date range, reset, clear, sort, and counts.
-- Remembered floor/location across new saves, edit/cancel isolation,
-  project isolation, blank values, older record fallback and ZIP metadata.
-- Project deletion confirmation cancellation/acceptance, project Undo,
-  Trash restore, permanent deletion, Empty Trash, active totals.
-- Single-level snag Undo, photograph Blob preservation and serial reservation.
-- Actual compact and original-quality backup creation (three images),
-  200 KiB limit, exact source bytes in original mode, import and merge
-  preserving Trash status and restoring projects.
-- JavaScript syntax, HTML IDs, form/SVG/font/manifest/service-worker
-  resource references checked.
-For Build 13, a full browser executable was unavailable; these were code-level tests, not
-real-device iPhone/Safari/Windows browser certification. Native camera and actual ExcelJS workbook serialization were not exercised;
-Excel selection, rows and photo embedding calls were tested with a mock.
-Test the deployed app on a small disposable project before relying on it.
+VALIDATION — BUILD 15
 
-VALIDATION — BUILD 14
-JavaScript syntax, scoped source changes, static header class removal,
-version label, HTML IDs, manifest and service-worker asset references
-were checked. Simulated loading tests confirmed first/subsequent launch,
-all approved operation delays, long-operation and failure handling.
-IndexedDB name, store, schema and all inspection/report/backup logic
-remain unchanged. A working browser executable was unavailable, so
-real-device visual, PWA installation, camera and Excel export tests
-were not performed for Build 14.
+• Verified original Build 14 ZIP SHA-256 before extracting a new working copy.
+  Database identity, schema, PWA manifest, icons, bundled font and JSZip
+  are unchanged. The original Excel export function is identical.
+• Automated JavaScript tests with simulated DOM and IndexedDB transactions
+  passed: legacy Undo migration and exact photo bytes, saved serials and
+  metadata; default latest-first sort; floating Add snag visibility;
+  remembered fields; Copy last exact field values, no photos, new ID,
+  serial, Open status; hiding copy on edits/use; multi-delete, latest-only
+  Undo, individual restore and confirmed permanent delete.
+• Real bundled JSZip verified multi-project original-quality packaging,
+  selected-project exclusion, Trash photo references and exact bytes,
+  selected-project counts and file-size estimates, merge of older backups
+  without resurrecting local Snag Trash and restoration to an empty store.
+  Compact ZIP packaging was tested with a simulated photo encoder.
+• Simulated ExcelJS verified the original eight-column layout, active-only
+  report selection and original photo embedding calls. The actual ExcelJS
+  workbook serialization, iPhone Safari UI/animation, native camera,
+  image encoding and installed PWA upgrade have not been live-device tested.
+• JavaScript, HTML ID references, assets and service-worker cache isolation
+  were checked. Verify the deployed app on a small disposable TEST project
+  before relying on it. Retain original-quality backups from Build 14.
 
 THIRD-PARTY CODE & FONTS
 JSZIP-LICENSES.txt — JSZip and bundled dependencies.

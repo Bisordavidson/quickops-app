@@ -360,3 +360,61 @@ textarea {resize:vertical}
   .loading-track.indeterminate .loading-fill {transform:none}
   .loading-screen,.loading-fill {transition:none!important}
 }
+
+/* One continuous project transition: same static chrome, no branded replay. */
+.project-stage {display:grid;position:relative;isolation:isolate;min-width:0}
+.project-stage>section {grid-area:1/1;min-width:0;align-self:start}
+.project-stage>#projectsScreen.project-leaving {position:relative;z-index:2;pointer-events:none;animation:qo-project-leave .34s cubic-bezier(.2,.75,.25,1) both}
+@keyframes qo-project-leave {from{opacity:1}to{opacity:0}}
+.project-stage .project-card-wrap.is-opening {animation:qo-tile-exit .34s cubic-bezier(.2,.75,.25,1) both;transform-origin:left center;pointer-events:none;will-change:transform}
+@keyframes qo-tile-exit {from{transform:perspective(900px) rotateY(0) translate3d(0,0,0) scale(1)}to{transform:perspective(900px) rotateY(-7deg) translate3d(-10px,0,0) scale(.97)}}
+#detailScreen.project-entering {animation:qo-project-enter .34s cubic-bezier(.2,.75,.25,1) both}
+@keyframes qo-project-enter {from{opacity:0;transform:translate3d(12px,0,0)}to{opacity:1;transform:none}}
+.project-register.register-ready {animation:qo-register-ready .18s ease-out both}
+@keyframes qo-register-ready {from{opacity:0;transform:translate3d(0,4px,0)}to{opacity:1;transform:none}}
+.project-load-bar {height:3px;border-radius:4px;background:#e5eaf0;overflow:hidden;margin:8px 0 16px}
+.project-load-bar>span {display:block;height:100%;width:37%;background:#159c38;border-radius:4px;animation:loading-slide 1s cubic-bezier(.45,0,.55,1) infinite}
+.loading-screen {transition:opacity .18s ease,visibility .18s ease}
+.loading-visible .loading-logo .logo-base,.loading-visible .loading-logo .logo-tick {animation:none;opacity:1}
+.project-trash-nav {color:var(--blue);gap:8px}
+.snag-trash-card {background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:13px;min-width:0}
+.snag-trash-card .trash-record-heading {display:flex;align-items:flex-start;gap:10px}
+.snag-trash-card .trash-record-heading .snag-main {flex:1;min-width:0}
+.snag-trash-card .trash-record-heading .snag-num {flex:0 0 auto}
+.snag-trash-card .trash-record-heading strong {display:block;overflow-wrap:anywhere}
+.snag-trash-card .trash-record-heading small {display:block;line-height:1.4;color:var(--muted);font-size:11px;margin-top:4px}
+.snag-trash-card .trash-record-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:11px}
+.snag-trash-card .trash-record-actions button {font-size:12px;min-width:0;padding:8px}
+@media(prefers-reduced-motion:reduce){
+  .project-stage>#projectsScreen.project-leaving,.project-stage .project-card-wrap.is-opening,#detailScreen.project-entering,.project-register.register-ready {animation:none!important;transform:none!important}
+  .project-load-bar>span {animation:none!important;width:65%}
+}
+
+/* Build 15 field workflow refinements. */
+.floating-add {position:fixed;z-index:7;bottom:max(20px,calc(env(safe-area-inset-bottom) + 12px));right:max(16px,calc(env(safe-area-inset-right) + 12px));min-height:48px;border-radius:26px;padding:12px 19px;display:flex;align-items:center;gap:8px;box-shadow:0 6px 22px #172e5050;font-weight:600}
+.floating-add .ui-icon {width:19px;height:19px}
+body:has(#floatingAddSnag:not(.hidden)) .toast {bottom:max(82px,calc(env(safe-area-inset-bottom) + 74px))}
+.snag-modal-tools {display:flex;gap:6px;align-items:center;flex-shrink:0}
+.copy-last {display:inline-flex;align-items:center;gap:6px;padding:7px 9px;min-height:38px;font-size:12px;white-space:nowrap}
+.copy-last .ui-icon {width:16px;height:16px}
+.backup-dropdown {width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;min-height:44px;margin-top:5px}
+.backup-dropdown span {min-width:0;overflow-wrap:anywhere}
+.backup-dropdown .ui-icon {flex:0 0 auto}
+.backup-dropdown[aria-expanded=true] .ui-icon {transform:rotate(180deg)}
+.backup-options {border:1px solid var(--line);border-radius:7px;background:#fff;margin-top:5px;overflow:hidden}
+.backup-check {display:flex;align-items:center;gap:10px;margin:0;padding:11px 12px;font-size:13px;cursor:pointer;min-height:44px;overflow-wrap:anywhere}
+.backup-check input[type=checkbox] {width:18px;height:18px;min-height:0;margin:0;accent-color:var(--blue);flex:0 0 auto;padding:0}
+.backup-check.select-all {font-weight:650;background:#f1f5f9;border-bottom:1px solid var(--line)}
+.backup-project-list {max-height:220px;overflow:auto;overscroll-behavior:contain}
+.backup-project-list .backup-check+.backup-check {border-top:1px solid var(--line)}
+@media(max-width:375px){.copy-last {padding:7px}.copy-last span {display:none}.snag-modal-tools {gap:5px}.copy-last .ui-icon {width:19px;height:19px}}
+@media(prefers-reduced-motion:reduce){.loading-screen {transition:none!important}}
+
+/* Build 15 duplicate-save hotfix: non-destructive review of matching records. */
+.duplicate-notice {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#fffbeb;border:1px solid #e9d9a7;color:#73531b;border-radius:9px;padding:10px 12px;margin:9px 0 12px;font-size:12px}
+.duplicate-notice .secondary {font-size:12px;white-space:normal;color:#73531b;border-color:#dfca95}
+.duplicate-group {border:1px solid #d8e0e8;border-radius:9px;padding:12px}
+.duplicate-group h3 {margin:0 0 5px;font-size:14px}
+.duplicate-group p {margin:0 0 10px;font-size:12px}
+.duplicate-group-actions {display:flex;flex-wrap:wrap;gap:7px}
+.duplicate-group-actions button {min-height:42px}
