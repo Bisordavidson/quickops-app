@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=16">
+  <link rel="stylesheet" href="styles.css?v=17">
   <script id="excelLibrary" src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" async onload="this.dataset.status='loaded'" onerror="this.dataset.status='failed'"></script>
   <script src="jszip.browser.js"></script>
 </head>
@@ -33,7 +33,7 @@
 <noscript><div class="noscript-notice">QuickOps requires JavaScript. Enable it in your browser and reopen the app.</div></noscript>
 <header class="topbar">
   <div class="header-flat">
-    <div class="brand"><svg id="headerLogo" class="brandmark" viewBox="0 0 128 128" aria-hidden="true" focusable="false"><g class="logo-base"><path d="M88 89a42 42 0 1 1 9-31" fill="none" stroke="#101c31" stroke-width="12" stroke-linecap="round"/><path d="M43 82V51l13-8v44h-9zM61 87V35l14 8v44zM80 83V55l12 7v17z" fill="#253851"/><path d="M56 43v44h5V40zM75 43v44h5V47z" fill="#aab7c7"/></g><g class="logo-tick"><path d="m72 79 15 16 31-39" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><path d="m72 79 15 16 31-39" fill="none" stroke="#159c38" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></g></svg><div class="brand-text"><div class="brand-title"><strong>QuickOps</strong><span class="brand-version">Version 1.05</span></div><small>SNAGGING &amp; INSPECTION MANAGEMENT</small></div></div>
+    <div class="brand"><svg id="headerLogo" class="brandmark" viewBox="0 0 128 128" aria-hidden="true" focusable="false"><g class="logo-base"><path d="M88 89a42 42 0 1 1 9-31" fill="none" stroke="#101c31" stroke-width="12" stroke-linecap="round"/><path d="M43 82V51l13-8v44h-9zM61 87V35l14 8v44zM80 83V55l12 7v17z" fill="#253851"/><path d="M56 43v44h5V40zM75 43v44h5V47z" fill="#aab7c7"/></g><g class="logo-tick"><path d="m72 79 15 16 31-39" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><path d="m72 79 15 16 31-39" fill="none" stroke="#159c38" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></g></svg><div class="brand-text"><div class="brand-title"><strong>QuickOps</strong><span class="brand-version">Version 1.06</span></div><small>SNAGGING &amp; INSPECTION MANAGEMENT</small></div></div>
   </div>
 </header>
 <main id="app" class="shell">
@@ -154,7 +154,7 @@
 <div class="modal-backdrop hidden" id="snagModal" role="dialog" aria-modal="true" aria-labelledby="snagModalTitle">
   <form class="modal wide" id="snagForm">
     <div class="modalhead"><div><p class="eyebrow" id="snagEyebrow">NEW INSPECTION ITEM</p><h2 id="snagModalTitle">Add snag</h2></div><div class="snag-modal-tools"><button type="button" id="copyLastBtn" class="secondary copy-last hidden" title="Copy previous snag details (no photographs)" aria-label="Copy last snag details, excluding photographs"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Copy last</span></button><button type="button" class="closebtn" data-close="snagModal" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div></div>
-    <div class="formgrid">
+    <fieldset class="formgrid" id="snagFields">
       <label>Serial number<input id="serialNo" readonly></label>
       <label>Date<input id="snagDate" type="date" required></label>
       <label>Floor<input id="floor" list="floorSuggestions" maxlength="60" placeholder="e.g. 05 / Roof / B2" autocomplete="off"><datalist id="floorSuggestions"></datalist></label>
@@ -179,8 +179,9 @@
         <input id="closedCameraPhoto" class="hidden" type="file" accept="image/*" capture="environment">
         <img id="closedPreview" class="preview hidden" alt="Closed snag photo preview">
       </div>
-    </div>
-    <div class="actions"><button type="button" class="secondary" data-close="snagModal">Cancel</button><button class="primary" id="saveSnagBtn" type="submit">Save snag</button></div>
+    </fieldset>
+    <p id="snagSaveStatus" class="snag-save-status hidden" role="status" aria-live="polite"></p>
+    <div class="actions"><button type="button" id="stopSaveBtn" class="secondary hidden">Stop waiting</button><button type="button" class="secondary" data-close="snagModal">Cancel</button><button class="primary" id="saveSnagBtn" type="submit">Save snag</button></div>
   </form>
 </div>
 
@@ -241,7 +242,7 @@
     <p class="tiny backup-note">Use when exact original photo bytes are required. This can be much larger.</p>
     <p class="backup-progress" id="backupProgress" role="status" aria-live="polite"></p>
     <label class="restorepick">Import &amp; merge backup (ZIP or old JSON)<input type="file" id="restoreFile" accept=".zip,.json,application/zip,application/json" multiple></label>
-    <p class="tiny backup-note">Selected-project backups include their Snag Trash and all associated photographs; projects in Project Trash are selectable too. Imports merge without clearing existing records and preserve local active or Trash status. File size estimates exclude ZIP and project metadata overhead. Keep your original backups. Build 16 · Version 1.05</p>
+    <p class="tiny backup-note">Selected-project backups include their Snag Trash and all associated photographs; projects in Project Trash are selectable too. Imports merge without clearing existing records and preserve local active or Trash status. File size estimates exclude ZIP and project metadata overhead. Keep your original backups. Build 17 · Version 1.06</p>
   </div>
 </div>
 
@@ -254,6 +255,6 @@
   </div>
 </div>
 <div id="toast" class="toast hidden"><span id="toastMessage" role="status" aria-live="polite"></span><button id="toastUndoBtn" class="toast-undo hidden" type="button"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 14-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-2"/></svg> Undo</button></div>
-<script src="app.js?v=16" onerror="document.getElementById('loadingTitle').textContent='Unable to load QuickOps';document.getElementById('loadingDetail').textContent='Refresh the app and try again. Your data has not been cleared.';document.getElementById('loadingProgress').classList.add('hidden');document.getElementById('startupRetry').classList.remove('hidden')"></script>
+<script src="app.js?v=17" onerror="document.getElementById('loadingTitle').textContent='Unable to load QuickOps';document.getElementById('loadingDetail').textContent='Refresh the app and try again. Your data has not been cleared.';document.getElementById('loadingProgress').classList.add('hidden');document.getElementById('startupRetry').classList.remove('hidden')"></script>
 </body>
 </html>

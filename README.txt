@@ -1,8 +1,59 @@
-QUICKOPS PWA – BUILD 16 · VERSION 1.05
+QUICKOPS PWA – BUILD 17 · VERSION 1.06
 MULTI-PROJECT EDITION — SMOOTH OPENING, SNAG TRASH, COPY LAST & SELECTIVE BACKUP
 © Bisor Davidson 2027
 
-BUILD 16 — FIVE-SECOND SNAG UNDO
+BUILD 17 — PERFORMANCE & STABILITY UPDATE
+
+Build 16 (Version 1.05) remains locked and is the unchanged baseline.
+Build 17 is provided separately for field testing and approval.
+
+• A snag save no longer makes the whole form inert. Only entry controls
+  are temporarily locked; Close, Cancel and Stop waiting remain usable.
+  A 30-second save deadline includes storage and duplicate comparison.
+  Pressing Close/Cancel during a pending save interrupts it and keeps the
+  form open; a second deliberate close discards unsaved input as before.
+  Stop waiting requests abort of the outstanding IndexedDB transaction,
+  releases the UI, and retains the draft and both photos in memory.
+  The same snag ID is reused for retries. If acknowledgement was lost after
+  commit, retry detects the saved ID rather than creating a second snag.
+  If it was already saved, open the existing entry for further edits.
+  Unsaved drafts are not guaranteed to survive a browser/process restart.
+
+• Local database open/read/write operations are bounded. Interrupted writes
+  request atomic abort; a commit that already completed is not undone.
+  No automated clearing of on-device data or migration to a new schema.
+  The quickops-local IndexedDB name, records store, version 1 and data
+  structure are identical. The project remains the atomic storage unit.
+  Imports and Trash operations remain atomic. Retry any interrupted
+  operation; do not clear app data.
+
+• Opening a new entry uses the current register's small metadata snapshot
+  for serial preview, floor/location suggestions and Copy last. The actual
+  save still reads the latest stored project to verify duplicates and assign
+  a safe serial. On confirmation it reuses the committed project for
+  refresh instead of repeatedly retrieving all stored photographs.
+  The register renders in batches of 60 rows, yielding to the UI between
+  batches; stale renders stop on navigation. Project/snags buttons no
+  longer intentionally retain complete photo-bearing project records.
+  Storage still writes one complete project atomically (no risky migration).
+
+• Closing a view or Add/Edit form releases its photo object URLs and drops
+  preview/file references; replacing a photo revokes the old URL. Camera
+  requests belong to the current form; closing or backgrounding stops
+  tracks and ignores/releases late permission results. Camera opening and
+  image capture are bounded; a native camera option is available when
+  preview/permission fails, and capture canvases are cleaned promptly.
+  Photo chooser callbacks cannot attach a result to a closed form. When
+  returning from native UI, eligible stale form locks are released.
+  Original stored photo bytes and camera capture quality are unchanged.
+
+• The visible design remains the same, with a small status and Stop waiting
+  action only while required. Header displays Version 1.06; new cache is
+  quickops-shell-v17. Backups remain ZIP format 2 with appVersion 1.06.
+  All Build 16 features, including five-second Snag Undo, same-origin
+  local storage, Excel layout and duplicate safeguards, remain in place.
+
+PREVIOUS BUILD 16 — FIVE-SECOND SNAG UNDO
 
 Based on Build 15 Mobile Form Fix, including both the duplicate-save and
 iPhone scrolling corrections. This is a separate release for user testing.
@@ -16,7 +67,7 @@ iPhone scrolling corrections. This is a separate release for user testing.
 • Version 1.05 and service-worker cache quickops-shell-v16 identify the
   new build. IndexedDB identity/schema, manifest, stored data, backups
   and Excel export remain compatible with the preceding release.
-• Build 16 is awaiting user testing and approval before locking.
+• Build 16 was approved and locked; Build 17 is the separate test release.
 
 PREVIOUS MOBILE ENTRY FORM FIX — REVISION 2
 
@@ -119,11 +170,11 @@ TEST RESULTS (simulated DOM/IndexedDB, real JSZip, mock ExcelJS):
   event sequence.
 
 The original Build 14 and original Build 15 archives remain unchanged,
-as does the separate locked V2.02. Build 16 carries these corrections forward.
+as does the separate locked V2.02. Build 17 carries these corrections forward.
 
 APPROVED CHANGES
 
-• Version 1.05 appears in small text beside the QuickOps wordmark.
+• Version 1.06 appears in small text beside the QuickOps wordmark.
 • Header logo and wordmark remain static at launch and during navigation.
 • Flat matte white header and a simplified navy/monochrome Q building logo
   with green check. No liquid glass, gradients, or frosted-glass effects.
@@ -292,7 +343,7 @@ BACKUP AND RESTORE — COMPACT BACKUP FIX RETAINED
 
 UPGRADE THE EXISTING GITHUB PAGES APP (RECOMMENDED)
 
-Build 16 is a separate release derived from Build 15 Mobile Form Fix.
+Build 17 is a separate release derived from locked Build 16.
 Previous archives remain available; V2.02 is separately locked and unchanged.
 The local IndexedDB database quickops-local, records store, schema version
 1 and app manifest identity are retained. Use only the original multi-project
@@ -308,12 +359,12 @@ QuickOps repository, NOT the dedicated V2.01/V2.02 repository.
    Do not upload the enclosing directory as a new website.
 4. Commit the changes; wait for GitHub Pages to finish deploying.
 5. Continue using the SAME published HTTPS address. IndexedDB database
-   name, store name and schema version have not changed, so Build 16 uses
+   name, store name and schema version have not changed, so Build 17 uses
    the existing data at that origin. Browser/device storage remains local.
 6. Open or refresh the existing app. If the old interface persists, close
    and reopen QuickOps and refresh again; the service worker cache has
-   been bumped to v16. DO NOT clear website data.
-7. Verify “Version 1.05” in the header and “Build 16 · Version 1.05” in Backup & restore.
+   been bumped to v17. DO NOT clear website data.
+7. Verify “Version 1.06” in the header and “Build 17 · Version 1.06” in Backup & restore.
    Try the new features using a small disposable TEST project first.
 8. For a new iPhone installation: Safari > Share > Add to Home Screen.
    Existing installed icon updates may be controlled by iOS caching; the
@@ -327,7 +378,34 @@ Open http://localhost:8000 in Chrome/Edge. Data at this localhost address
 is separate from your live Github Pages app. To test your prior data,
 import a copy of your backup; do not delete the live records.
 
-VALIDATION — BUILD 16
+VALIDATION — BUILD 17
+
+• Automated simulated DOM/IndexedDB tests passed at 200, 500 and 1,000
+  photo-bearing snags, with five successive adds at each size, accurate
+  serials/IDs, retained photo sizes, batch rendering and a normal create
+  requiring one duplicate-preflight project read plus one atomic project
+  read/modify/write transaction. The simulator uses shared synthetic
+  one-MiB Blob references, not a real gigabyte-scale device database.
+• Injected stalled write and duplicate photo read tests passed: Close/
+  Stop waiting requests transaction abort, rejects late callbacks and
+  retains the current draft; retry commits one ID only. Production
+  30-second deadline tested with accelerated timers. Existing late-commit
+  acknowledgement and rapid/delayed duplicate-submit tests also passed.
+• Tracked 17 opened photo URLs; all 17 released after modal close.
+  Delayed camera permission and encoding callbacks after cancellation
+  were ignored; camera tracks and canvas released; stale picker results
+  rejected and valid current picker results accepted. Resume recovery
+  tested using simulated browser UI.
+• Original Build 16 ZIP SHA-256 checked. Previous Build 16 regression
+  tests rerun, including original photo bytes on backup/restore,
+  project/snag Trash, five-second Undo, copy and selective export choices.
+• No physical iPhone, Safari WebKit or Windows device testing was
+  performed; the observed freeze's exact device trigger is not confirmed.
+  The fix prevents the reproduced application-level stalls but cannot
+  guarantee recovery from an OS/browser process termination or a truly
+  blocked main thread. Test with the actual 200+ snag project after backup.
+
+PREVIOUS BUILD 16 VALIDATION
 
 • Automated simulated DOM and storage tests passed the five-second boundary,
   late-click rejection, latest-deletion-only Undo, home/other-project

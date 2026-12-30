@@ -442,3 +442,10 @@ html.snag-page-locked body {position:fixed;top:var(--snag-page-offset,0px);left:
   #snagForm .formgrid {grid-template-columns:repeat(2,minmax(0,1fr))}
   #snagForm .photo-field {grid-column:span 2}
 }
+
+/* Build 17: inline save recovery. The form and recovery actions remain usable. */
+.snag-save-status {margin:12px 0 0;padding:10px 12px;border:1px solid #d5dce5;border-radius:7px;background:#f5f7fa;color:#35465c;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+#snagForm[aria-busy=true] #snagFields {opacity:.74}
+#snagForm .actions {flex-wrap:wrap}
+
+#snagFields {border:0;padding:0;margin:0;min-inline-size:0;width:100%}
